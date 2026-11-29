@@ -41,5 +41,21 @@ jobs:
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
-          git add signal.json last_executed_signal.json || git add signal.json
-          git diff --staged --quiet || (git commit -m "Update signal and execution state" && git push)
+
+          git add signal.json last_executed_signal.json 2>/dev/null || true
+          if ! git diff --staged --quiet; then
+            git commit -m "Update signal and execution state"
+          fi
+
+          for attempt in 1 2 3; do
+            git pull --rebase --autostash origin main || git pull --no-edit origin main
+            if git push origin HEAD:main; then
+              echo "تم رفع التحديثات بنجاح إلى فرع main."
+              exit 0
+            fi
+            echo "محاولة الدفع رقم $attempt تعارضت مع تحديث جديد؛ جاري إعادة المحاولة..."
+            sleep 2
+          done
+
+          echo "تعذّر رفع التحديثات إلى main بعد عدة محاولات."
+          exit 1
