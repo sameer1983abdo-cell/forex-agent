@@ -1,7 +1,7 @@
 {
-    "id": "1795941932",
+    "id": "1795942842",
     "asset": "BTCUSD",
     "action": "SELL",
-    "sl_pips": 1500,
-    "tp_pips": 3000
+    "sl_pips": 300,
+    "tp_pips": 600
 }
