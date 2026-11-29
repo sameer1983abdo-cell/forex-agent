@@ -9,7 +9,7 @@ PORTFOLIO = [
     {"name": "GBPUSD", "symbol": "GBPUSD=X", "strategy": "SMA_30_100", "unit": 0.0001, "sl": 35, "tp": 70},
     {"name": "GBPJPY", "symbol": "GBPJPY=X", "strategy": "SMA_20_50", "unit": 0.01, "sl": 40, "tp": 80},
     {"name": "XAUUSD", "symbol": "GC=F", "strategy": "SMA_20_50", "unit": 1.0, "sl": 20, "tp": 40},
-    {"name": "BTCUSD", "symbol": "BTC-USD", "strategy": "SMA_50_200", "unit": 1.0, "sl": 1500, "tp": 3000},
+    {"name": "BTCUSD", "symbol": "BTC-USD", "strategy": "SMA_50_200", "unit": 1.0, "sl": 300, "tp": 600},
 ]
 
 
