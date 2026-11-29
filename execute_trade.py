@@ -17,6 +17,8 @@ from ctrader_open_api.messages.OpenApiMessages_pb2 import (
     ProtoOAExecutionEvent,
     ProtoOANewOrderReq,
     ProtoOAOrderErrorEvent,
+    ProtoOAReconcileReq,
+    ProtoOAReconcileRes,
     ProtoOASymbolByIdReq,
     ProtoOASymbolByIdRes,
     ProtoOASymbolsListReq,
@@ -41,8 +43,9 @@ STATE_FILE = os.getenv("LAST_SIGNAL_FILE", "last_executed_signal.json")
 DEFAULT_VOLUME_LOTS = 0.01
 CTRADER_PRICE_SCALE = 100_000
 EXECUTION_TIMEOUT_SECONDS = int(os.getenv("EXECUTION_TIMEOUT_SECONDS", "40"))
-COOLDOWN_MINUTES = int(os.getenv("COOLDOWN_MINUTES", "120"))
+COOLDOWN_MINUTES = int(os.getenv("COOLDOWN_MINUTES", "240"))
 MAX_PER_SYMBOL = int(os.getenv("MAX_PER_SYMBOL", "1"))
+MAX_TOTAL_OPEN_POSITIONS = int(os.getenv("MAX_TOTAL_OPEN_POSITIONS", "3"))
 
 
 def load_json_file(path: str, default: dict[str, Any]) -> dict[str, Any]:
@@ -96,7 +99,8 @@ def fetch_signal_data() -> dict[str, Any]:
 
 
 def build_fingerprint(raw: dict[str, Any]) -> str:
-    payload = json.dumps(raw, sort_keys=True, ensure_ascii=False)
+    clean = {k: v for k, v in raw.items() if k not in {"id", "signal_id", "timestamp"}}
+    payload = json.dumps(clean, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
@@ -158,10 +162,6 @@ def save_execution_state(
     save_json_file(path, state)
 
 
-def count_open_positions(symbol: str) -> int:
-    return 0
-
-
 def check_signal_allowed(
     signal_id: str,
     fingerprint: str,
@@ -171,13 +171,6 @@ def check_signal_allowed(
 ) -> tuple[bool, str]:
     if not symbol or side not in {"BUY", "SELL"}:
         return False, "بيانات الإشارة غير مكتملة أو غير صالحة للتنفيذ."
-
-    open_count = count_open_positions(symbol)
-    if open_count >= MAX_PER_SYMBOL:
-        return False, f"تم الوصول للحد الأقصى ({MAX_PER_SYMBOL}) للصفقات المفتوحة على {symbol}."
-
-    if fingerprint and fingerprint in state.get("executed_fingerprints", []):
-        return False, f"الإشارة ({signal_id}) مطابقة لبصمة منفذة مسبقاً. تم تجاهل التكرار."
 
     if signal_id and signal_id in state.get("executed_ids", []):
         return False, f"الإشارة ({signal_id}) تم التعامل معها مسبقاً. تم تجاهل التكرار."
@@ -195,7 +188,7 @@ def check_signal_allowed(
                 )
             break
 
-    return True, "الإشارة صالحة للتنفيذ."
+    return True, "الإشارة مبدئياً صالحة؛ سيتم التحقق من المراكز المفتوحة في cTrader."
 
 
 def resolve_symbol_entry(symbols: list[Any], requested_name: str) -> Any:
@@ -253,13 +246,11 @@ def calculate_sl_tp_price_distances(
     tp_val = max(0.0, float(tp_pips))
 
     if "BTC" in symbol_upper:
-        # في البيتكوين غالباً تمثل القيمة فرق سعر مباشر بالدولار أو نقاط بـ 0.01
-        sl_dist = sl_val if sl_val >= 50.0 else sl_val * 10.0
-        tp_dist = tp_val if tp_val >= 50.0 else tp_val * 10.0
+        sl_dist = min(sl_val, 400.0) if sl_val >= 20.0 else sl_val * 10.0
+        tp_dist = min(tp_val, 800.0) if tp_val >= 20.0 else tp_val * 10.0
         return sl_dist, tp_dist
 
     if "XAU" in symbol_upper or "GOLD" in symbol_upper:
-        # في الذهب غالباً 1 دولار = 100 نقطة (pipPosition=2 -> 0.01، أو 0.10 حسب الوسيط)
         pip_size = 10 ** (-pip_position) if pip_position > 0 else 0.01
         return sl_val * pip_size, tp_val * pip_size
 
@@ -284,6 +275,7 @@ def execute_on_ctrader_demo(
         "order_sent": False,
         "symbol_id": None,
         "symbol_name": order_info["symbol_name"],
+        "open_positions": [],
         "pip_position": default_pip_pos,
         "lot_size": 100000,
         "min_volume": 100,
@@ -385,8 +377,27 @@ def execute_on_ctrader_demo(
                 return
             state["account_authorized"] = True
             print(
-                f"تمت المصادقة على الحساب التجريبي ({creds['account_id']}). جاري جلب الرموز..."
+                f"تمت المصادقة على الحساب التجريبي ({creds['account_id']}). "
+                "جاري فحص الصفقات المفتوحة فعلياً..."
             )
+            rec_req = ProtoOAReconcileReq()
+            rec_req.ctidTraderAccountId = creds["account_id"]
+            client.send(rec_req)
+
+        elif payload_type == ProtoOAReconcileRes().payloadType:
+            res = Protobuf.extract(msg)
+            open_positions = list(getattr(res, "position", []))
+            state["open_positions"] = open_positions
+            print(f"عدد الصفقات المفتوحة حالياً في الحساب: {len(open_positions)}")
+
+            if len(open_positions) >= MAX_TOTAL_OPEN_POSITIONS:
+                finish(
+                    False,
+                    f"تم إيقاف التنفيذ: يوجد {len(open_positions)} صفقات مفتوحة "
+                    f"(الحد الأقصى الكلي: {MAX_TOTAL_OPEN_POSITIONS}).",
+                )
+                return
+
             sym_req = ProtoOASymbolsListReq()
             sym_req.ctidTraderAccountId = creds["account_id"]
             client.send(sym_req)
@@ -405,6 +416,20 @@ def execute_on_ctrader_demo(
 
             state["symbol_id"] = int(matched.symbolId)
             state["symbol_name"] = str(matched.symbolName)
+
+            same_symbol_open = [
+                p
+                for p in state["open_positions"]
+                if int(getattr(p.tradeData, "symbolId", -1)) == state["symbol_id"]
+            ]
+            if len(same_symbol_open) >= MAX_PER_SYMBOL:
+                finish(
+                    False,
+                    f"تم منع التكرار: يوجد بالفعل {len(same_symbol_open)} صفقة مفتوحة "
+                    f"على {state['symbol_name']} في cTrader.",
+                )
+                return
+
             print(
                 f"تم العثور على الرمز {state['symbol_name']} (ID: {state['symbol_id']}). "
                 "جاري جلب تفاصيل الرمز..."
@@ -553,11 +578,6 @@ def main() -> None:
     client_secret = os.getenv("CTRADER_CLIENT_SECRET", "").strip()
     access_token = os.getenv("CTRADER_ACCESS_TOKEN", "").strip()
     account_id_raw = os.getenv("CTRADER_ACCOUNT_ID", "").strip()
-
-    print("CTRADER_CLIENT_ID:", "موجود" if client_id else "غير موجود")
-    print("CTRADER_CLIENT_SECRET:", "موجود" if client_secret else "غير موجود")
-    print("CTRADER_ACCESS_TOKEN:", "موجود" if access_token else "غير موجود بعد")
-    print("CTRADER_ACCOUNT_ID:", "موجود" if account_id_raw else "غير موجود")
 
     if not (client_id and client_secret and access_token and account_id_raw):
         print("تعذّر التنفيذ: أحد متغيرات cTrader المطلوبة غير مضبوط.")
