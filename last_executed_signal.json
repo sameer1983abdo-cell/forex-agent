@@ -42,7 +42,8 @@
     "1795927532",
     "1795935640",
     "1795943730",
-    "50f3aa8de2c5f194"
+    "50f3aa8de2c5f194",
+    "51078f9d1719c0d9"
   ],
   "executed_fingerprints": [
     "18c08a68678b1caa404264e48f3a7c503b22282ddcadfe5fe518ad5b6e8e5baa",
@@ -79,7 +80,8 @@
     "d270043a9b6c4b20d98c952d18386742da30775b56a7fd18a6bc24cd40b29e51",
     "80044ec6884ff46252c4649c5d0e287e6979353c61bdbf55514edbc306aedd1a",
     "b325c3a958729754d8dbaad27e6890b49d269d706d88d30ef11340a145f1cbff",
-    "a05d141a6c07c63977fe48fed5691da6438da48de8af7e0dc510a64206b0694e"
+    "a05d141a6c07c63977fe48fed5691da6438da48de8af7e0dc510a64206b0694e",
+    "fabe8b808b37f18b7db0560c880703aa99bf407712e6824b92881de533b2362b"
   ],
   "recent_trades": [
     {
@@ -501,8 +503,20 @@
       "fingerprint": "a05d141a6c07c63977fe48fed5691da6438da48de8af7e0dc510a64206b0694e",
       "timestamp": 1795983343.6336749,
       "executed_at_utc": "2026-11-29T20:15:43.633677+00:00"
+    },
+    {
+      "signal_id": "51078f9d1719c0d9",
+      "symbol": "GBPJPY",
+      "side": "BUY",
+      "lots": 0.01,
+      "sl_pips": 40,
+      "tp_pips": 80,
+      "position_id": "45522905",
+      "fingerprint": "fabe8b808b37f18b7db0560c880703aa99bf407712e6824b92881de533b2362b",
+      "timestamp": 1795986051.0118592,
+      "executed_at_utc": "2026-11-29T21:00:51.011861+00:00"
     }
   ],
-  "last_signal_id": "50f3aa8de2c5f194",
-  "last_fingerprint": "a05d141a6c07c63977fe48fed5691da6438da48de8af7e0dc510a64206b0694e"
+  "last_signal_id": "51078f9d1719c0d9",
+  "last_fingerprint": "fabe8b808b37f18b7db0560c880703aa99bf407712e6824b92881de533b2362b"
 }
