@@ -39,8 +39,8 @@ PORTFOLIO: list[dict[str, Any]] = [
         "symbol": "GC=F",
         "strategy": "SMA_20_50_TREND_CROSS",
         "unit": 0.1,
-        "sl": 25,
-        "tp": 50,
+        "sl": 200,
+        "tp": 500,
         "min_diff_pct": 0.15,
     },
     {
