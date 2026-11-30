@@ -1,13 +1,13 @@
 {
     "status": "ACTIVE",
-    "id": "03e9d40d532d4583",
-    "asset": "BTCUSD",
-    "symbol_name": "BTCUSD",
+    "id": "0f3863b6f93319e5",
+    "asset": "EURUSD",
+    "symbol_name": "EURUSD",
     "action": "SELL",
     "trade_side": "SELL",
     "lots": 0.01,
-    "sl_pips": 300,
-    "tp_pips": 600,
-    "candle_timestamp": 1796066130,
-    "score": 10.2937
+    "sl_pips": 30,
+    "tp_pips": 60,
+    "candle_timestamp": 1796067004,
+    "score": 5.0
 }
