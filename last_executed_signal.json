@@ -44,7 +44,8 @@
     "1795943730",
     "50f3aa8de2c5f194",
     "51078f9d1719c0d9",
-    "c8dfca9a87c4eebf"
+    "c8dfca9a87c4eebf",
+    "08bff180978ca4dd"
   ],
   "executed_fingerprints": [
     "18c08a68678b1caa404264e48f3a7c503b22282ddcadfe5fe518ad5b6e8e5baa",
@@ -83,7 +84,8 @@
     "b325c3a958729754d8dbaad27e6890b49d269d706d88d30ef11340a145f1cbff",
     "a05d141a6c07c63977fe48fed5691da6438da48de8af7e0dc510a64206b0694e",
     "fabe8b808b37f18b7db0560c880703aa99bf407712e6824b92881de533b2362b",
-    "176e8411f57a2b34f6bab4e6632432e9adf46213751e283347a966c2d5200c24"
+    "176e8411f57a2b34f6bab4e6632432e9adf46213751e283347a966c2d5200c24",
+    "4ab05850446eb71498c61ea6404b250ace9a9e72285500eb6b57381864aa2a5d"
   ],
   "recent_trades": [
     {
@@ -529,8 +531,20 @@
       "fingerprint": "176e8411f57a2b34f6bab4e6632432e9adf46213751e283347a966c2d5200c24",
       "timestamp": 1795994141.5875475,
       "executed_at_utc": "2026-11-29T23:15:41.587550+00:00"
+    },
+    {
+      "signal_id": "08bff180978ca4dd",
+      "symbol": "GBPUSD",
+      "side": "SELL",
+      "lots": 0.01,
+      "sl_pips": 35,
+      "tp_pips": 70,
+      "position_id": "45524793",
+      "fingerprint": "4ab05850446eb71498c61ea6404b250ace9a9e72285500eb6b57381864aa2a5d",
+      "timestamp": 1796001342.1303818,
+      "executed_at_utc": "2026-11-30T01:15:42.130383+00:00"
     }
   ],
-  "last_signal_id": "c8dfca9a87c4eebf",
-  "last_fingerprint": "176e8411f57a2b34f6bab4e6632432e9adf46213751e283347a966c2d5200c24"
+  "last_signal_id": "08bff180978ca4dd",
+  "last_fingerprint": "4ab05850446eb71498c61ea6404b250ace9a9e72285500eb6b57381864aa2a5d"
 }
