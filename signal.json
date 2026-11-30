@@ -1,13 +1,13 @@
 {
     "status": "ACTIVE",
-    "id": "3b36e86a835e76aa",
-    "asset": "XAUUSD",
-    "symbol_name": "XAUUSD",
-    "action": "BUY",
-    "trade_side": "BUY",
+    "id": "4853f1efb03f2c22",
+    "asset": "EURUSD",
+    "symbol_name": "EURUSD",
+    "action": "SELL",
+    "trade_side": "SELL",
     "lots": 0.01,
-    "sl_pips": 25,
-    "tp_pips": 50,
-    "candle_timestamp": 1796017838,
+    "sl_pips": 30,
+    "tp_pips": 60,
+    "candle_timestamp": 1796019300,
     "score": 5.0
 }
