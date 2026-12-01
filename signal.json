@@ -1,6 +1,6 @@
 {
     "status": "ACTIVE",
-    "id": "18896fe42b410223",
+    "id": "f62c48f3627a910b",
     "asset": "GBPUSD",
     "symbol_name": "GBPUSD",
     "action": "SELL",
@@ -8,6 +8,6 @@
     "lots": 0.01,
     "sl_pips": 35,
     "tp_pips": 70,
-    "candle_timestamp": 1796130902,
-    "score": 2.5097
+    "candle_timestamp": 1796131802,
+    "score": 2.5762
 }
