@@ -1,6 +1,6 @@
 {
     "status": "ACTIVE",
-    "id": "646452846dac2a06",
+    "id": "47ad9acf81f7bdcd",
     "asset": "GBPJPY",
     "symbol_name": "GBPJPY",
     "action": "BUY",
@@ -8,6 +8,6 @@
     "lots": 0.01,
     "sl_pips": 40,
     "tp_pips": 80,
-    "candle_timestamp": 1796141734,
-    "score": 10.1336
+    "candle_timestamp": 1796142637,
+    "score": 10.159
 }
