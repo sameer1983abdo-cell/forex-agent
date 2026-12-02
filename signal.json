@@ -1,13 +1,13 @@
 {
     "status": "ACTIVE",
-    "id": "1d780a1fcf3697c7",
-    "asset": "BTCUSD",
-    "symbol_name": "BTCUSD",
+    "id": "1c5b27e242e14e68",
+    "asset": "GBPJPY",
+    "symbol_name": "GBPJPY",
     "action": "BUY",
     "trade_side": "BUY",
     "lots": 0.01,
-    "sl_pips": 300,
-    "tp_pips": 600,
-    "candle_timestamp": 1796171116,
-    "score": 3.0189
+    "sl_pips": 40,
+    "tp_pips": 80,
+    "candle_timestamp": 1796171441,
+    "score": 3.4982
 }
