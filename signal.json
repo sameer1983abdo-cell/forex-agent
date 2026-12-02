@@ -1,13 +1,13 @@
 {
     "status": "ACTIVE",
-    "id": "c24b5713e2317021",
-    "asset": "GBPJPY",
-    "symbol_name": "GBPJPY",
+    "id": "cababdf32e2acd8d",
+    "asset": "XAUUSD",
+    "symbol_name": "XAUUSD",
     "action": "BUY",
     "trade_side": "BUY",
     "lots": 0.01,
-    "sl_pips": 40,
-    "tp_pips": 80,
-    "candle_timestamp": 1796238044,
-    "score": 4.7386
+    "sl_pips": 200,
+    "tp_pips": 500,
+    "candle_timestamp": 1796238318,
+    "score": 10.1031
 }
