@@ -1,13 +1,13 @@
 {
     "status": "ACTIVE",
-    "id": "6bc2a9816af38a85",
-    "asset": "GBPJPY",
-    "symbol_name": "GBPJPY",
+    "id": "65ddfe6f9b81ed8f",
+    "asset": "EURUSD",
+    "symbol_name": "EURUSD",
     "action": "SELL",
     "trade_side": "SELL",
     "lots": 0.01,
-    "sl_pips": 40,
-    "tp_pips": 80,
-    "candle_timestamp": 1796281247,
-    "score": 10.0395
+    "sl_pips": 30,
+    "tp_pips": 60,
+    "candle_timestamp": 1796282070,
+    "score": 5.0
 }
