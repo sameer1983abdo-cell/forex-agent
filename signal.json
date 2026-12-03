@@ -1,6 +1,6 @@
 {
     "status": "ACTIVE",
-    "id": "0d96bd2176afe16d",
+    "id": "2232d79c5555a1a2",
     "asset": "EURUSD",
     "symbol_name": "EURUSD",
     "action": "SELL",
@@ -8,6 +8,6 @@
     "lots": 0.01,
     "sl_pips": 30,
     "tp_pips": 60,
-    "candle_timestamp": 1796272232,
+    "candle_timestamp": 1796273072,
     "score": 5.0
 }
