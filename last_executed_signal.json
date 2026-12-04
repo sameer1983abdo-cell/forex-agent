@@ -62,7 +62,8 @@
     "78613aa0ac534d3d",
     "45724aa1742997c6",
     "47d07140e840ef6c",
-    "74b6af3de427d744"
+    "74b6af3de427d744",
+    "2f99dee7e8c19659"
   ],
   "executed_fingerprints": [
     "18c08a68678b1caa404264e48f3a7c503b22282ddcadfe5fe518ad5b6e8e5baa",
@@ -119,7 +120,8 @@
     "9a2e841ddd626c010d9211396cbf368c8bede05be598627b356698cdb246785f",
     "3cd61e74979c5555dfcf89bce10181573dfbe93c574b47642098da255589db4d",
     "909e41b56287a5e6c68a2dc549ff08fcd289076e8e7b278e7ff56681322c61ce",
-    "66af1eec2279e7ec1c8f2fb08ee5342ee011105ee6989ca3f92ebb3311b6b1c3"
+    "66af1eec2279e7ec1c8f2fb08ee5342ee011105ee6989ca3f92ebb3311b6b1c3",
+    "7bda21237bcf630e41ddc3743a85835f5cc6f91aed83484c2239547e03e41778"
   ],
   "recent_trades": [
     {
@@ -781,8 +783,20 @@
       "fingerprint": "66af1eec2279e7ec1c8f2fb08ee5342ee011105ee6989ca3f92ebb3311b6b1c3",
       "timestamp": 1796339741.539801,
       "executed_at_utc": "2026-12-03T23:15:41.539804+00:00"
+    },
+    {
+      "signal_id": "2f99dee7e8c19659",
+      "symbol": "XAUUSD",
+      "side": "BUY",
+      "lots": 0.01,
+      "sl_pips": 200,
+      "tp_pips": 500,
+      "position_id": "45559158",
+      "fingerprint": "7bda21237bcf630e41ddc3743a85835f5cc6f91aed83484c2239547e03e41778",
+      "timestamp": 1796355051.2311916,
+      "executed_at_utc": "2026-12-04T03:30:51.231194+00:00"
     }
   ],
-  "last_signal_id": "74b6af3de427d744",
-  "last_fingerprint": "66af1eec2279e7ec1c8f2fb08ee5342ee011105ee6989ca3f92ebb3311b6b1c3"
+  "last_signal_id": "2f99dee7e8c19659",
+  "last_fingerprint": "7bda21237bcf630e41ddc3743a85835f5cc6f91aed83484c2239547e03e41778"
 }
