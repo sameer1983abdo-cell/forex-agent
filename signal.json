@@ -1,6 +1,6 @@
 {
     "status": "ACTIVE",
-    "id": "9bf29189d782f7bf",
+    "id": "3bd10e2a3b3bd219",
     "asset": "BTCUSD",
     "symbol_name": "BTCUSD",
     "action": "SELL",
@@ -8,6 +8,6 @@
     "lots": 0.01,
     "sl_pips": 300,
     "tp_pips": 600,
-    "candle_timestamp": 1796412630,
+    "candle_timestamp": 1796413523,
     "score": 5.0
 }
