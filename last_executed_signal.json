@@ -70,7 +70,8 @@
     "6e95283a745b7b3d",
     "4f5342b8b858e7d4",
     "eab338f3167eb338",
-    "8e72f935497f0331"
+    "8e72f935497f0331",
+    "21295f4ba34d5e64"
   ],
   "executed_fingerprints": [
     "18c08a68678b1caa404264e48f3a7c503b22282ddcadfe5fe518ad5b6e8e5baa",
@@ -135,7 +136,8 @@
     "86d912e5fcd3fa7c24b95754f3d1f4893262961f3f85426e8b2034dbae2736bf",
     "8420ec8060ced52129abe33c391dda2f2da34f6984eab8cd8b32a1db9fc5ae24",
     "e7909b6cb47397938a00417e3d662e7f92819c533a6703b95cda31f2c41fa1af",
-    "b8b35437143bd889d90bd1e6449a58d6a428ffd5a249c2ec2825c1708e082fe4"
+    "b8b35437143bd889d90bd1e6449a58d6a428ffd5a249c2ec2825c1708e082fe4",
+    "937cc5caf8dc13a4e7834507bb727cb85dd3aa3715e0ca0679680754767109a9"
   ],
   "recent_trades": [
     {
@@ -893,8 +895,20 @@
       "fingerprint": "b8b35437143bd889d90bd1e6449a58d6a428ffd5a249c2ec2825c1708e082fe4",
       "timestamp": 1796461254.2538092,
       "executed_at_utc": "2026-12-05T09:00:54.253812+00:00"
+    },
+    {
+      "signal_id": "21295f4ba34d5e64",
+      "symbol": "BTCUSD",
+      "side": "SELL",
+      "lots": 0.01,
+      "sl_pips": 300,
+      "tp_pips": 600,
+      "position_id": "45564708",
+      "fingerprint": "937cc5caf8dc13a4e7834507bb727cb85dd3aa3715e0ca0679680754767109a9",
+      "timestamp": 1796476537.3273284,
+      "executed_at_utc": "2026-12-05T13:15:37.327330+00:00"
     }
   ],
-  "last_signal_id": "8e72f935497f0331",
-  "last_fingerprint": "b8b35437143bd889d90bd1e6449a58d6a428ffd5a249c2ec2825c1708e082fe4"
+  "last_signal_id": "21295f4ba34d5e64",
+  "last_fingerprint": "937cc5caf8dc13a4e7834507bb727cb85dd3aa3715e0ca0679680754767109a9"
 }
