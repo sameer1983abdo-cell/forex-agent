@@ -1,6 +1,6 @@
 {
     "status": "ACTIVE",
-    "id": "b19a1a47c87e3936",
+    "id": "32d075daacf2f727",
     "asset": "XAUUSD",
     "symbol_name": "XAUUSD",
     "action": "BUY",
@@ -8,6 +8,6 @@
     "lots": 0.01,
     "sl_pips": 200,
     "tp_pips": 500,
-    "candle_timestamp": 1796637929,
+    "candle_timestamp": 1796638830,
     "score": 5.0
 }
