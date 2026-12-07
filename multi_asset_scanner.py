@@ -1,6 +1,5 @@
 from datetime import datetime, timezone
 import json
-import os
 import time
 import urllib.request
 
@@ -16,7 +15,6 @@ RISK_CONFIG = {
     "EURUSD": {"sl_pips": 30, "tp_pips": 60, "half_tp_be": True, "be_buffer_pips": 3, "max_ext_pct": 1.2},
     "GBPUSD": {"sl_pips": 35, "tp_pips": 70, "half_tp_be": True, "be_buffer_pips": 4, "max_ext_pct": 1.4},
     "GBPJPY": {"sl_pips": 50, "tp_pips": 100, "half_tp_be": True, "be_buffer_pips": 6, "max_ext_pct": 1.8},
-    # إعدادات مبتكرة للذهب والبيتكوين: تأمين عند 50% من الهدف + فلتر عدم الدخول بعد امتداد مفرط
     "XAUUSD": {"sl_pips": 80, "tp_pips": 160, "half_tp_be": True, "be_buffer_pips": 8, "max_ext_pct": 1.5},
     "BTCUSD": {"sl_pips": 250, "tp_pips": 500, "half_tp_be": True, "be_buffer_pips": 25, "max_ext_pct": 2.5},
 }
@@ -76,7 +74,6 @@ def rsi(values: list[float], period: int = 21) -> float | None:
 
 
 def is_late_or_counter_stretch(candles: list[dict], action: str, max_ext_pct: float) -> tuple[bool, str]:
-    """يمنع الدخول المتأخر بعد موجة ممتدة أو كسر حديث معاكس على الذهب والبيتكوين."""
     if len(candles) < 6:
         return False, "ok"
 
