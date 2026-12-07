@@ -80,7 +80,8 @@
     "a3e8658141489e66",
     "4253192526289165",
     "544aa1d05d332368",
-    "6088f4f2054c8235"
+    "6088f4f2054c8235",
+    "49f68ee24ebe5988"
   ],
   "executed_fingerprints": [
     "18c08a68678b1caa404264e48f3a7c503b22282ddcadfe5fe518ad5b6e8e5baa",
@@ -155,7 +156,8 @@
     "bcca27c39af8b5544a86ed342c74bbb81255749aefe038fe879a19dbf1af27fa",
     "02b94e189dc8ea61427c3f6cfa4cac1132157b819bf3f413ed8ec45d1b049dab",
     "947fd62c0f355853808575be45685700697cf5f026c228b6357e9ed851527435",
-    "7f55cd2705e41f960ffb8a6293c28d3858fe6948f65ef2c5ab888cc20974e2a4"
+    "7f55cd2705e41f960ffb8a6293c28d3858fe6948f65ef2c5ab888cc20974e2a4",
+    "085047d1a6ed86320a9899376786ec3dd4c7bc8d5cd12ba5291df8e8b20774c5"
   ],
   "recent_trades": [
     {
@@ -1033,8 +1035,20 @@
       "fingerprint": "7f55cd2705e41f960ffb8a6293c28d3858fe6948f65ef2c5ab888cc20974e2a4",
       "timestamp": 1796599846.060689,
       "executed_at_utc": "2026-12-06T23:30:46.060692+00:00"
+    },
+    {
+      "signal_id": "49f68ee24ebe5988",
+      "symbol": "EURUSD",
+      "side": "BUY",
+      "lots": 0.01,
+      "sl_pips": 30,
+      "tp_pips": 60,
+      "position_id": "45572376",
+      "fingerprint": "085047d1a6ed86320a9899376786ec3dd4c7bc8d5cd12ba5291df8e8b20774c5",
+      "timestamp": 1796603443.6631615,
+      "executed_at_utc": "2026-12-07T00:30:43.663165+00:00"
     }
   ],
-  "last_signal_id": "6088f4f2054c8235",
-  "last_fingerprint": "7f55cd2705e41f960ffb8a6293c28d3858fe6948f65ef2c5ab888cc20974e2a4"
+  "last_signal_id": "49f68ee24ebe5988",
+  "last_fingerprint": "085047d1a6ed86320a9899376786ec3dd4c7bc8d5cd12ba5291df8e8b20774c5"
 }
