@@ -37,14 +37,19 @@ jobs:
           CTRADER_ACCOUNT_ID: ${{ secrets.CTRADER_ACCOUNT_ID }}
         run: python execute_trade.py
 
+      - name: Run AI trade analysis
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: python analyze_trades.py
+
       - name: Push updated files to GitHub
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
 
-          git add signal.json last_executed_signal.json 2>/dev/null || true
+          git add signal.json last_executed_signal.json be_protected_positions.json AI_TRADE_INSIGHTS.txt 2>/dev/null || true
           if ! git diff --staged --quiet; then
-            git commit -m "Update signal and execution state"
+            git commit -m "Update signal, execution state, and AI trade insights"
           fi
 
           for attempt in 1 2 3; do
