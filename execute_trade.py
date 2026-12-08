@@ -11,6 +11,7 @@ from ctrader_open_api.messages.OpenApiCommonMessages_pb2 import ProtoHeartbeatEv
 from ctrader_open_api.messages.OpenApiMessages_pb2 import (
     ProtoOAAccountAuthReq,
     ProtoOAAccountAuthRes,
+    ProtoOAAmendPositionSLTPReq,
     ProtoOAApplicationAuthReq,
     ProtoOAApplicationAuthRes,
     ProtoOAErrorRes,
@@ -19,6 +20,8 @@ from ctrader_open_api.messages.OpenApiMessages_pb2 import (
     ProtoOAOrderErrorEvent,
     ProtoOAReconcileReq,
     ProtoOAReconcileRes,
+    ProtoOASpotEvent,
+    ProtoOASubscribeSpotsReq,
     ProtoOASymbolByIdReq,
     ProtoOASymbolByIdRes,
     ProtoOASymbolsListReq,
@@ -39,13 +42,15 @@ SIGNAL_URL = os.getenv(
 )
 CONFIG_FILE = os.getenv("CONFIG_FILE", "strategy_config.json")
 STATE_FILE = os.getenv("LAST_SIGNAL_FILE", "last_executed_signal.json")
+BE_STATE_FILE = os.getenv("BE_STATE_FILE", "be_protected_positions.json")
 
 DEFAULT_VOLUME_LOTS = 0.01
 CTRADER_PRICE_SCALE = 100_000
-EXECUTION_TIMEOUT_SECONDS = int(os.getenv("EXECUTION_TIMEOUT_SECONDS", "40"))
+EXECUTION_TIMEOUT_SECONDS = int(os.getenv("EXECUTION_TIMEOUT_SECONDS", "45"))
 COOLDOWN_MINUTES = int(os.getenv("COOLDOWN_MINUTES", "240"))
 MAX_PER_SYMBOL = int(os.getenv("MAX_PER_SYMBOL", "1"))
 MAX_TOTAL_OPEN_POSITIONS = int(os.getenv("MAX_TOTAL_OPEN_POSITIONS", "3"))
+HALF_TP_RATIO = float(os.getenv("HALF_TP_RATIO", "0.5"))
 
 
 def load_json_file(path: str, default: dict[str, Any]) -> dict[str, Any]:
@@ -71,6 +76,8 @@ def load_strategy_config(path: str = CONFIG_FILE) -> dict[str, Any]:
         "max_volume_lots": DEFAULT_VOLUME_LOTS,
         "default_sl_pips": 25,
         "default_tp_pips": 50,
+        "half_tp_be": True,
+        "default_be_buffer_pips": 5,
     }
     loaded = load_json_file(path, {})
     for k, v in loaded.items():
@@ -98,6 +105,27 @@ def fetch_signal_data() -> dict[str, Any]:
         return parsed if isinstance(parsed, dict) else {}
 
 
+def extract_active_signal_payload(data: dict[str, Any]) -> dict[str, Any] | None:
+    status = str(data.get("status", "")).strip().upper()
+    if status == "WAIT":
+        return None
+
+    signals_list = data.get("signals")
+    if isinstance(signals_list, list) and signals_list:
+        first_sig = signals_list[0]
+        if isinstance(first_sig, dict):
+            merged = dict(first_sig)
+            merged.setdefault("status", status or "ACTIVE")
+            if data.get("updated_at_utc") and "timestamp" not in merged:
+                merged["timestamp"] = data["updated_at_utc"]
+            return merged
+
+    if data.get("asset") or data.get("symbol") or data.get("symbol_name"):
+        return data
+
+    return None
+
+
 def build_fingerprint(raw: dict[str, Any]) -> str:
     clean = {k: v for k, v in raw.items() if k not in {"id", "signal_id", "timestamp"}}
     payload = json.dumps(clean, sort_keys=True, ensure_ascii=False)
@@ -108,6 +136,11 @@ def get_signal_id(data: dict[str, Any]) -> str:
     signal_id = str(data.get("id") or data.get("signal_id") or "").strip()
     if signal_id:
         return signal_id
+    asset = str(data.get("asset") or data.get("symbol") or data.get("symbol_name") or "").strip().upper()
+    action = str(data.get("action") or data.get("side") or data.get("trade_side") or "").strip().upper()
+    candle_ts = data.get("candle_ts")
+    if asset and action and candle_ts:
+        return f"{asset}:{action}:{candle_ts}"
     return build_fingerprint(data)
 
 
@@ -147,6 +180,8 @@ def save_execution_state(
             "lots": order_info["lots"],
             "sl_pips": order_info["sl_pips"],
             "tp_pips": order_info["tp_pips"],
+            "half_tp_be": order_info.get("half_tp_be", True),
+            "be_buffer_pips": order_info.get("be_buffer_pips", 5),
             "position_id": str(position_id) if position_id is not None else None,
             "fingerprint": fingerprint,
             "timestamp": time.time(),
@@ -235,6 +270,15 @@ def calculate_api_volume(
     return vol
 
 
+def calculate_pip_size(symbol_name: str, pip_position: int) -> float:
+    symbol_upper = symbol_name.strip().upper()
+    if "BTC" in symbol_upper:
+        return 1.0
+    if "XAU" in symbol_upper or "GOLD" in symbol_upper:
+        return 10 ** (-pip_position) if pip_position > 0 else 0.01
+    return 10 ** (-pip_position) if pip_position > 0 else 0.0001
+
+
 def calculate_sl_tp_price_distances(
     symbol_name: str,
     pip_position: int,
@@ -250,32 +294,37 @@ def calculate_sl_tp_price_distances(
         tp_dist = min(tp_val, 800.0) if tp_val >= 20.0 else tp_val * 10.0
         return sl_dist, tp_dist
 
-    if "XAU" in symbol_upper or "GOLD" in symbol_upper:
-        pip_size = 10 ** (-pip_position) if pip_position > 0 else 0.01
-        return sl_val * pip_size, tp_val * pip_size
-
-    pip_size = 10 ** (-pip_position)
+    pip_size = calculate_pip_size(symbol_name, pip_position)
     return sl_val * pip_size, tp_val * pip_size
 
 
-def execute_on_ctrader_demo(
-    order_info: dict[str, Any], creds: dict[str, Any]
+def run_ctrader_session(
+    creds: dict[str, Any],
+    order_info: dict[str, Any] | None = None,
+    exec_state: dict[str, Any] | None = None,
 ) -> tuple[bool, str | int | None]:
+    target_symbol = (order_info or {}).get("symbol_name", "")
     default_pip_pos = (
         4
-        if len(order_info["symbol_name"]) == 6
-        and "JPY" not in order_info["symbol_name"]
+        if len(target_symbol) == 6 and "JPY" not in target_symbol.upper()
         else 2
     )
+    be_state = load_json_file(BE_STATE_FILE, {"protected_ids": []})
+    protected_ids: set[str] = set(str(x) for x in be_state.get("protected_ids", []))
+
     state: dict[str, Any] = {
         "done": False,
         "success": False,
         "position_id": None,
         "account_authorized": False,
         "order_sent": False,
-        "symbol_id": None,
-        "symbol_name": order_info["symbol_name"],
+        "target_symbol_id": None,
+        "target_symbol_name": target_symbol,
         "open_positions": [],
+        "symbol_meta": {},
+        "spot_prices": {},
+        "be_checks_done": False,
+        "be_modified_any": False,
         "pip_position": default_pip_pos,
         "lot_size": 100000,
         "min_volume": 100,
@@ -291,6 +340,9 @@ def execute_on_ctrader_demo(
         state["success"] = ok
         if pos_id is not None:
             state["position_id"] = pos_id
+        if state["be_modified_any"]:
+            be_state["protected_ids"] = sorted(protected_ids)[-300:]
+            save_json_file(BE_STATE_FILE, be_state)
         if message:
             print(message)
         if heartbeat_loop.running:
@@ -299,7 +351,7 @@ def execute_on_ctrader_demo(
             reactor.callLater(0.2, reactor.stop)
 
     def send_market_order() -> None:
-        if state["order_sent"] or state["symbol_id"] is None:
+        if not order_info or state["order_sent"] or state["target_symbol_id"] is None:
             return
         side = (
             ProtoOATradeSide.BUY
@@ -314,7 +366,7 @@ def execute_on_ctrader_demo(
         )
 
         sl_price_dist, tp_price_dist = calculate_sl_tp_price_distances(
-            symbol_name=state["symbol_name"],
+            symbol_name=state["target_symbol_name"],
             pip_position=state["pip_position"],
             sl_pips=float(order_info["sl_pips"]),
             tp_pips=float(order_info["tp_pips"]),
@@ -324,7 +376,7 @@ def execute_on_ctrader_demo(
 
         order_req = ProtoOANewOrderReq()
         order_req.ctidTraderAccountId = creds["account_id"]
-        order_req.symbolId = state["symbol_id"]
+        order_req.symbolId = state["target_symbol_id"]
         order_req.orderType = ProtoOAOrderType.MARKET
         order_req.tradeSide = side
         order_req.volume = api_volume
@@ -336,12 +388,101 @@ def execute_on_ctrader_demo(
 
         state["order_sent"] = True
         print(
-            f"إرسال أمر {order_info['trade_side']} للرمز {state['symbol_name']} "
-            f"(ID: {state['symbol_id']}) بعدد لوتات {order_info['lots']} "
+            f"إرسال أمر {order_info['trade_side']} للرمز {state['target_symbol_name']} "
+            f"(ID: {state['target_symbol_id']}) بعدد لوتات {order_info['lots']} "
             f"(cTrader volume={api_volume}, sl_price_dist={sl_price_dist}, "
             f"tp_price_dist={tp_price_dist}, relativeSL={sl_rel}, relativeTP={tp_rel})..."
         )
         client.send(order_req)
+
+    def find_matching_trade_config(pos_id_str: str, sym_name: str, side_str: str) -> dict[str, Any]:
+        recent = list((exec_state or {}).get("recent_trades", []))
+        for t in reversed(recent):
+            if str(t.get("position_id") or "") == pos_id_str and pos_id_str:
+                return t
+        for t in reversed(recent):
+            if str(t.get("symbol") or "").upper() == sym_name.upper() and str(t.get("side") or "").upper() == side_str:
+                return t
+        return {"half_tp_be": True, "be_buffer_pips": 5, "tp_pips": 50}
+
+    def evaluate_and_apply_half_tp_be() -> None:
+        if state["be_checks_done"]:
+            return
+        state["be_checks_done"] = True
+
+        amended_count = 0
+        for pos in state["open_positions"]:
+            pos_id = getattr(pos, "positionId", None)
+            if pos_id is None:
+                continue
+            pos_id_str = str(pos_id)
+            if pos_id_str in protected_ids:
+                continue
+
+            td = getattr(pos, "tradeData", None)
+            sym_id = int(getattr(td, "symbolId", -1))
+            side_val = getattr(td, "tradeSide", None)
+            side_str = "BUY" if side_val == ProtoOATradeSide.BUY else "SELL"
+
+            meta = state["symbol_meta"].get(sym_id, {})
+            sym_name = meta.get("name", f"SYM_{sym_id}")
+            pip_pos = int(meta.get("pip_position", 2))
+            pip_size = calculate_pip_size(sym_name, pip_pos)
+
+            t_cfg = find_matching_trade_config(pos_id_str, sym_name, side_str)
+            if not t_cfg.get("half_tp_be", True):
+                continue
+
+            entry_raw = getattr(pos, "price", None)
+            tp_raw = getattr(pos, "takeProfit", None)
+            spot = state["spot_prices"].get(sym_id)
+            if entry_raw is None or spot is None:
+                continue
+
+            entry_price = float(entry_raw) / CTRADER_PRICE_SCALE
+            current_price = spot["bid"] if side_str == "BUY" else spot["ask"]
+            if current_price <= 0:
+                continue
+
+            if tp_raw is not None and float(tp_raw) > 0:
+                tp_price = float(tp_raw) / CTRADER_PRICE_SCALE
+                full_tp_dist = abs(tp_price - entry_price)
+            else:
+                tp_pips = float(t_cfg.get("tp_pips") or 50)
+                _, full_tp_dist = calculate_sl_tp_price_distances(sym_name, pip_pos, 0.0, tp_pips)
+
+            if full_tp_dist <= 0:
+                continue
+
+            half_tp_dist = full_tp_dist * HALF_TP_RATIO
+            moved_dist = (current_price - entry_price) if side_str == "BUY" else (entry_price - current_price)
+
+            if moved_dist >= half_tp_dist:
+                buffer_pips = float(t_cfg.get("be_buffer_pips") or 5)
+                buffer_dist = buffer_pips * pip_size
+                new_sl_price = (
+                    entry_price + buffer_dist if side_str == "BUY" else entry_price - buffer_dist
+                )
+                req = ProtoOAAmendPositionSLTPReq()
+                req.ctidTraderAccountId = creds["account_id"]
+                req.positionId = int(pos_id)
+                req.stopLoss = int(round(new_sl_price * CTRADER_PRICE_SCALE))
+                if tp_raw is not None and float(tp_raw) > 0:
+                    req.takeProfit = int(tp_raw)
+                client.send(req)
+                protected_ids.add(pos_id_str)
+                state["be_modified_any"] = True
+                amended_count += 1
+                print(
+                    f"تأمين نصف الهدف (50% TP): نقل وقف الخسارة للصفقة #{pos_id_str} "
+                    f"({sym_name} {side_str}) إلى {new_sl_price:.5f} (هامش {buffer_pips} نقطة)."
+                )
+
+        if order_info is None:
+            finish(
+                True,
+                f"اكتمل فحص المراكز المفتوحة (تم تأمين {amended_count} صفقة عند 50% من الهدف).",
+            )
 
     def on_message(_client: Any, msg: Any) -> None:
         payload_type = msg.payloadType
@@ -390,7 +531,7 @@ def execute_on_ctrader_demo(
             state["open_positions"] = open_positions
             print(f"عدد الصفقات المفتوحة حالياً في الحساب: {len(open_positions)}")
 
-            if len(open_positions) >= MAX_TOTAL_OPEN_POSITIONS:
+            if order_info is not None and len(open_positions) >= MAX_TOTAL_OPEN_POSITIONS:
                 finish(
                     False,
                     f"تم إيقاف التنفيذ: يوجد {len(open_positions)} صفقات مفتوحة "
@@ -403,64 +544,109 @@ def execute_on_ctrader_demo(
             client.send(sym_req)
 
         elif payload_type == ProtoOASymbolsListRes().payloadType:
-            if not state["account_authorized"] or state["order_sent"]:
+            if not state["account_authorized"]:
                 return
             res = Protobuf.extract(msg)
-            matched = resolve_symbol_entry(list(res.symbol), order_info["symbol_name"])
-            if matched is None:
-                finish(
-                    False,
-                    f"تعذّر العثور على الرمز ({order_info['symbol_name']}) في الحساب التجريبي.",
-                )
-                return
+            all_syms = list(res.symbol)
+            for s in all_syms:
+                state["symbol_meta"][int(s.symbolId)] = {
+                    "name": str(s.symbolName),
+                    "pip_position": int(getattr(s, "pipPosition", 2) or 2),
+                }
 
-            state["symbol_id"] = int(matched.symbolId)
-            state["symbol_name"] = str(matched.symbolName)
+            ids_to_inspect: set[int] = set()
+            for p in state["open_positions"]:
+                sid = int(getattr(getattr(p, "tradeData", None), "symbolId", -1))
+                if sid > 0:
+                    ids_to_inspect.add(sid)
 
-            same_symbol_open = [
-                p
-                for p in state["open_positions"]
-                if int(getattr(p.tradeData, "symbolId", -1)) == state["symbol_id"]
-            ]
-            if len(same_symbol_open) >= MAX_PER_SYMBOL:
-                finish(
-                    False,
-                    f"تم منع التكرار: يوجد بالفعل {len(same_symbol_open)} صفقة مفتوحة "
-                    f"على {state['symbol_name']} في cTrader.",
-                )
-                return
+            if order_info is not None and not state["order_sent"]:
+                matched = resolve_symbol_entry(all_syms, order_info["symbol_name"])
+                if matched is None:
+                    finish(
+                        False,
+                        f"تعذّر العثور على الرمز ({order_info['symbol_name']}) في الحساب التجريبي.",
+                    )
+                    return
 
-            print(
-                f"تم العثور على الرمز {state['symbol_name']} (ID: {state['symbol_id']}). "
-                "جاري جلب تفاصيل الرمز..."
-            )
-            detail_req = ProtoOASymbolByIdReq()
-            detail_req.ctidTraderAccountId = creds["account_id"]
-            detail_req.symbolId.append(state["symbol_id"])
-            client.send(detail_req)
+                state["target_symbol_id"] = int(matched.symbolId)
+                state["target_symbol_name"] = str(matched.symbolName)
+                ids_to_inspect.add(state["target_symbol_id"])
+
+                same_symbol_open = [
+                    p
+                    for p in state["open_positions"]
+                    if int(getattr(p.tradeData, "symbolId", -1)) == state["target_symbol_id"]
+                ]
+                if len(same_symbol_open) >= MAX_PER_SYMBOL:
+                    finish(
+                        False,
+                        f"تم منع التكرار: يوجد بالفعل {len(same_symbol_open)} صفقة مفتوحة "
+                        f"على {state['target_symbol_name']} في cTrader.",
+                    )
+                    return
+
+            if ids_to_inspect:
+                detail_req = ProtoOASymbolByIdReq()
+                detail_req.ctidTraderAccountId = creds["account_id"]
+                for sid in sorted(ids_to_inspect):
+                    detail_req.symbolId.append(sid)
+                client.send(detail_req)
+            elif order_info is None:
+                finish(True, "لا توجد صفقات مفتوحة تحتاج لمراقبة نصف الهدف حالياً.")
 
         elif payload_type == ProtoOASymbolByIdRes().payloadType:
-            if state["order_sent"]:
-                return
             res = Protobuf.extract(msg)
-            if res.symbol:
-                sym = res.symbol[0]
-                if getattr(sym, "pipPosition", None) is not None:
-                    state["pip_position"] = int(sym.pipPosition)
-                if getattr(sym, "lotSize", None):
-                    state["lot_size"] = int(sym.lotSize)
-                if getattr(sym, "minVolume", None):
-                    state["min_volume"] = int(sym.minVolume)
-                if getattr(sym, "stepVolume", None):
-                    state["step_volume"] = int(sym.stepVolume)
-                print(
-                    f"تفاصيل الرمز {state['symbol_name']}: "
-                    f"pipPosition={state['pip_position']}, "
-                    f"lotSize={state['lot_size']}, "
-                    f"minVolume={state['min_volume']}, "
-                    f"stepVolume={state['step_volume']}"
-                )
-            send_market_order()
+            for sym in res.symbol:
+                sid = int(sym.symbolId)
+                pip_pos = int(getattr(sym, "pipPosition", state["pip_position"]) or state["pip_position"])
+                state["symbol_meta"][sid] = {
+                    "name": str(getattr(sym, "symbolName", state["symbol_meta"].get(sid, {}).get("name", f"SYM_{sid}"))),
+                    "pip_position": pip_pos,
+                }
+                if sid == state["target_symbol_id"]:
+                    state["pip_position"] = pip_pos
+                    if getattr(sym, "lotSize", None):
+                        state["lot_size"] = int(sym.lotSize)
+                    if getattr(sym, "minVolume", None):
+                        state["min_volume"] = int(sym.minVolume)
+                    if getattr(sym, "stepVolume", None):
+                        state["step_volume"] = int(sym.stepVolume)
+
+            if order_info is not None and not state["order_sent"]:
+                send_market_order()
+
+            open_sids = sorted(
+                {
+                    int(getattr(getattr(p, "tradeData", None), "symbolId", -1))
+                    for p in state["open_positions"]
+                    if int(getattr(getattr(p, "tradeData", None), "symbolId", -1)) > 0
+                }
+            )
+            if open_sids:
+                sub_req = ProtoOASubscribeSpotsReq()
+                sub_req.ctidTraderAccountId = creds["account_id"]
+                for sid in open_sids:
+                    sub_req.symbolId.append(sid)
+                client.send(sub_req)
+                reactor.callLater(2.0, evaluate_and_apply_half_tp_be)
+            elif order_info is None:
+                finish(True, "لا توجد صفقات مفتوحة لمراقبة نصف الهدف.")
+
+        elif payload_type == ProtoOASpotEvent().payloadType:
+            spot = Protobuf.extract(msg)
+            sid = int(getattr(spot, "symbolId", -1))
+            bid_raw = getattr(spot, "bid", None)
+            ask_raw = getattr(spot, "ask", None)
+            prev = state["spot_prices"].get(sid, {"bid": 0.0, "ask": 0.0})
+            bid_val = float(bid_raw) / CTRADER_PRICE_SCALE if bid_raw else prev["bid"]
+            ask_val = float(ask_raw) / CTRADER_PRICE_SCALE if ask_raw else prev["ask"]
+            if bid_val > 0 and ask_val <= 0:
+                ask_val = bid_val
+            if ask_val > 0 and bid_val <= 0:
+                bid_val = ask_val
+            if sid > 0 and (bid_val > 0 or ask_val > 0):
+                state["spot_prices"][sid] = {"bid": bid_val, "ask": ask_val}
 
         elif payload_type == ProtoOAExecutionEvent().payloadType:
             exec_ev = Protobuf.extract(msg)
@@ -526,53 +712,8 @@ def execute_on_ctrader_demo(
 def main() -> None:
     print("بدء فحص ملف الإشارات السحابية...")
     config = load_strategy_config(CONFIG_FILE)
-    data = fetch_signal_data()
-
-    if not data:
-        print("لا توجد بيانات إشارة متاحة.")
-        return
-
-    if str(data.get("status", "")).strip().upper() == "WAIT":
-        print("الحالة الحالية WAIT: لا توجد إشارة تنفيذ الآن.")
-        return
-
-    fingerprint = build_fingerprint(data)
-    signal_id = get_signal_id(data)
-
-    symbol_name = str(
-        data.get("symbol_name") or data.get("asset") or data.get("symbol") or ""
-    ).strip().upper()
-    action = str(
-        data.get("trade_side") or data.get("action") or data.get("side") or ""
-    ).strip().upper()
-
-    state = load_execution_state(STATE_FILE)
-    allowed, reason = check_signal_allowed(signal_id, fingerprint, symbol_name, action, state)
-    if not allowed:
-        print(reason)
-        return
-
-    lots = float(data.get("lots") or config["volume_lots"])
-    sl_pips = (
-        data.get("sl_pips")
-        if data.get("sl_pips") is not None
-        else config["default_sl_pips"]
-    )
-    tp_pips = (
-        data.get("tp_pips")
-        if data.get("tp_pips") is not None
-        else config["default_tp_pips"]
-    )
-
-    order_preview = {
-        "symbol_name": symbol_name,
-        "trade_side": action,
-        "lots": lots,
-        "sl_pips": sl_pips,
-        "tp_pips": tp_pips,
-    }
-    print("إشارة جديدة جاهزة:")
-    print(json.dumps(order_preview, ensure_ascii=False, indent=2))
+    raw_data = fetch_signal_data()
+    exec_state = load_execution_state(STATE_FILE)
 
     client_id = os.getenv("CTRADER_CLIENT_ID", "").strip()
     client_secret = os.getenv("CTRADER_CLIENT_SECRET", "").strip()
@@ -589,19 +730,78 @@ def main() -> None:
         print("تعذّر التنفيذ: CTRADER_ACCOUNT_ID يجب أن يكون رقماً صحيحاً.")
         return
 
-    executed, pos_id = execute_on_ctrader_demo(
-        order_preview,
-        {
-            "client_id": client_id,
-            "client_secret": client_secret,
-            "access_token": access_token,
-            "account_id": account_id,
-        },
+    creds = {
+        "client_id": client_id,
+        "client_secret": client_secret,
+        "access_token": access_token,
+        "account_id": account_id,
+    }
+
+    active_sig = extract_active_signal_payload(raw_data) if raw_data else None
+    if active_sig is None:
+        print("الحالة الحالية WAIT: لا توجد إشارة تنفيذ جديدة؛ جاري فحص تأمين نصف الهدف للمراكز المفتوحة...")
+        run_ctrader_session(creds=creds, order_info=None, exec_state=exec_state)
+        return
+
+    fingerprint = build_fingerprint(active_sig)
+    signal_id = get_signal_id(active_sig)
+
+    symbol_name = str(
+        active_sig.get("symbol_name") or active_sig.get("asset") or active_sig.get("symbol") or ""
+    ).strip().upper()
+    action = str(
+        active_sig.get("trade_side") or active_sig.get("action") or active_sig.get("side") or ""
+    ).strip().upper()
+
+    allowed, reason = check_signal_allowed(signal_id, fingerprint, symbol_name, action, exec_state)
+    if not allowed:
+        print(reason)
+        run_ctrader_session(creds=creds, order_info=None, exec_state=exec_state)
+        return
+
+    lots = float(active_sig.get("lots") or config["volume_lots"])
+    sl_pips = (
+        active_sig.get("sl_pips")
+        if active_sig.get("sl_pips") is not None
+        else config["default_sl_pips"]
+    )
+    tp_pips = (
+        active_sig.get("tp_pips")
+        if active_sig.get("tp_pips") is not None
+        else config["default_tp_pips"]
+    )
+    half_tp_be = bool(
+        active_sig.get("half_tp_be")
+        if active_sig.get("half_tp_be") is not None
+        else config.get("half_tp_be", True)
+    )
+    be_buffer_pips = float(
+        active_sig.get("be_buffer_pips")
+        if active_sig.get("be_buffer_pips") is not None
+        else config.get("default_be_buffer_pips", 5)
+    )
+
+    order_preview = {
+        "symbol_name": symbol_name,
+        "trade_side": action,
+        "lots": lots,
+        "sl_pips": sl_pips,
+        "tp_pips": tp_pips,
+        "half_tp_be": half_tp_be,
+        "be_buffer_pips": be_buffer_pips,
+    }
+    print("إشارة جديدة جاهزة:")
+    print(json.dumps(order_preview, ensure_ascii=False, indent=2))
+
+    executed, pos_id = run_ctrader_session(
+        creds=creds,
+        order_info=order_preview,
+        exec_state=exec_state,
     )
 
     if executed:
         save_execution_state(
-            state=state,
+            state=exec_state,
             signal_id=signal_id,
             fingerprint=fingerprint,
             order_info=order_preview,
