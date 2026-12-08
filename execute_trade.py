@@ -306,6 +306,25 @@ def calculate_sl_tp_price_distances(
     return sl_val * pip_size, tp_val * pip_size
 
 
+def normalize_position_price(raw_val: Any, sym_name: str) -> float:
+    if raw_val is None:
+        return 0.0
+    val = float(raw_val)
+    if val <= 0:
+        return 0.0
+    sym_upper = sym_name.strip().upper()
+    # إذا كانت القيمة أكبر من الحد الطبيعي لسعر السوق للأصل فهذا يعني أنها مضروبة بمقياس cTrader
+    if "BTC" in sym_upper and val > 500_000:
+        return val / CTRADER_PRICE_SCALE
+    if ("XAU" in sym_upper or "GOLD" in sym_upper) and val > 20_000:
+        return val / CTRADER_PRICE_SCALE
+    if "JPY" in sym_upper and val > 1_000:
+        return val / CTRADER_PRICE_SCALE
+    if "JPY" not in sym_upper and "BTC" not in sym_upper and "XAU" not in sym_upper and "GOLD" not in sym_upper and val > 20:
+        return val / CTRADER_PRICE_SCALE
+    return val
+
+
 def run_ctrader_session(
     creds: dict[str, Any],
     order_info: dict[str, Any] | None = None,
@@ -452,13 +471,13 @@ def run_ctrader_session(
             if entry_raw is None or spot is None:
                 continue
 
-            entry_price = float(entry_raw) / CTRADER_PRICE_SCALE
+            entry_price = normalize_position_price(entry_raw, sym_name)
             current_price = spot["bid"] if side_str == "BUY" else spot["ask"]
             if entry_price <= 0 or current_price <= 0:
                 continue
 
-            if tp_raw is not None and float(tp_raw) > 0:
-                tp_price = float(tp_raw) / CTRADER_PRICE_SCALE
+            tp_price = normalize_position_price(tp_raw, sym_name)
+            if tp_price > 0:
                 full_tp_dist = abs(tp_price - entry_price)
             else:
                 tp_pips = float(t_cfg.get("tp_pips") or 50)
@@ -487,7 +506,6 @@ def run_ctrader_session(
                 if new_sl_price <= 0:
                     continue
 
-                # التحقق من أن وقف الخسارة الجديد يؤمّن الصفقة فعلياً في الاتجاه الصحيح
                 if side_str == "BUY" and new_sl_price >= current_price:
                     continue
                 if side_str == "SELL" and new_sl_price <= current_price:
@@ -497,8 +515,8 @@ def run_ctrader_session(
                 req.ctidTraderAccountId = creds["account_id"]
                 req.positionId = int(pos_id)
                 req.stopLoss = round(new_sl_price * CTRADER_PRICE_SCALE)
-                if tp_raw is not None and float(tp_raw) > 0:
-                    req.takeProfit = round(float(tp_raw))
+                if tp_price > 0:
+                    req.takeProfit = round(tp_price * CTRADER_PRICE_SCALE)
                 client.send(req)
                 protected_ids.add(pos_id_str)
                 state["be_modified_any"] = True
@@ -677,11 +695,12 @@ def run_ctrader_session(
         elif payload_type == ProtoOASpotEvent().payloadType:
             spot = Protobuf.extract(msg)
             sid = int(getattr(spot, "symbolId", -1))
+            sym_name = state["symbol_meta"].get(sid, {}).get("name", "")
             bid_raw = getattr(spot, "bid", None)
             ask_raw = getattr(spot, "ask", None)
             prev = state["spot_prices"].get(sid, {"bid": 0.0, "ask": 0.0})
-            bid_val = float(bid_raw) / CTRADER_PRICE_SCALE if bid_raw else prev["bid"]
-            ask_val = float(ask_raw) / CTRADER_PRICE_SCALE if ask_raw else prev["ask"]
+            bid_val = normalize_position_price(bid_raw, sym_name) if bid_raw else prev["bid"]
+            ask_val = normalize_position_price(ask_raw, sym_name) if ask_raw else prev["ask"]
             if bid_val > 0 and ask_val <= 0:
                 ask_val = bid_val
             if ask_val > 0 and bid_val <= 0:
