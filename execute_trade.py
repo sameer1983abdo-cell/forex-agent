@@ -136,8 +136,16 @@ def get_signal_id(data: dict[str, Any]) -> str:
     signal_id = str(data.get("id") or data.get("signal_id") or "").strip()
     if signal_id:
         return signal_id
-    asset = str(data.get("asset") or data.get("symbol") or data.get("symbol_name") or "").strip().upper()
-    action = str(data.get("action") or data.get("side") or data.get("trade_side") or "").strip().upper()
+    asset = (
+        str(data.get("asset") or data.get("symbol") or data.get("symbol_name") or "")
+        .strip()
+        .upper()
+    )
+    action = (
+        str(data.get("action") or data.get("side") or data.get("trade_side") or "")
+        .strip()
+        .upper()
+    )
     candle_ts = data.get("candle_ts")
     if asset and action and candle_ts:
         return f"{asset}:{action}:{candle_ts}"
@@ -395,13 +403,18 @@ def run_ctrader_session(
         )
         client.send(order_req)
 
-    def find_matching_trade_config(pos_id_str: str, sym_name: str, side_str: str) -> dict[str, Any]:
+    def find_matching_trade_config(
+        pos_id_str: str, sym_name: str, side_str: str
+    ) -> dict[str, Any]:
         recent = list((exec_state or {}).get("recent_trades", []))
         for t in reversed(recent):
             if str(t.get("position_id") or "") == pos_id_str and pos_id_str:
                 return t
         for t in reversed(recent):
-            if str(t.get("symbol") or "").upper() == sym_name.upper() and str(t.get("side") or "").upper() == side_str:
+            if (
+                str(t.get("symbol") or "").upper() == sym_name.upper()
+                and str(t.get("side") or "").upper() == side_str
+            ):
                 return t
         return {"half_tp_be": True, "be_buffer_pips": 5, "tp_pips": 50}
 
@@ -441,7 +454,7 @@ def run_ctrader_session(
 
             entry_price = float(entry_raw) / CTRADER_PRICE_SCALE
             current_price = spot["bid"] if side_str == "BUY" else spot["ask"]
-            if current_price <= 0:
+            if entry_price <= 0 or current_price <= 0:
                 continue
 
             if tp_raw is not None and float(tp_raw) > 0:
@@ -449,33 +462,51 @@ def run_ctrader_session(
                 full_tp_dist = abs(tp_price - entry_price)
             else:
                 tp_pips = float(t_cfg.get("tp_pips") or 50)
-                _, full_tp_dist = calculate_sl_tp_price_distances(sym_name, pip_pos, 0.0, tp_pips)
+                _, full_tp_dist = calculate_sl_tp_price_distances(
+                    sym_name, pip_pos, 0.0, tp_pips
+                )
 
             if full_tp_dist <= 0:
                 continue
 
             half_tp_dist = full_tp_dist * HALF_TP_RATIO
-            moved_dist = (current_price - entry_price) if side_str == "BUY" else (entry_price - current_price)
+            moved_dist = (
+                (current_price - entry_price)
+                if side_str == "BUY"
+                else (entry_price - current_price)
+            )
 
             if moved_dist >= half_tp_dist:
                 buffer_pips = float(t_cfg.get("be_buffer_pips") or 5)
                 buffer_dist = buffer_pips * pip_size
                 new_sl_price = (
-                    entry_price + buffer_dist if side_str == "BUY" else entry_price - buffer_dist
+                    entry_price + buffer_dist
+                    if side_str == "BUY"
+                    else entry_price - buffer_dist
                 )
+                if new_sl_price <= 0:
+                    continue
+
+                # التحقق من أن وقف الخسارة الجديد يؤمّن الصفقة فعلياً في الاتجاه الصحيح
+                if side_str == "BUY" and new_sl_price >= current_price:
+                    continue
+                if side_str == "SELL" and new_sl_price <= current_price:
+                    continue
+
                 req = ProtoOAAmendPositionSLTPReq()
                 req.ctidTraderAccountId = creds["account_id"]
                 req.positionId = int(pos_id)
-                req.stopLoss = int(round(new_sl_price * CTRADER_PRICE_SCALE))
+                req.stopLoss = round(new_sl_price * CTRADER_PRICE_SCALE)
                 if tp_raw is not None and float(tp_raw) > 0:
-                    req.takeProfit = int(tp_raw)
+                    req.takeProfit = round(float(tp_raw))
                 client.send(req)
                 protected_ids.add(pos_id_str)
                 state["be_modified_any"] = True
                 amended_count += 1
                 print(
                     f"تأمين نصف الهدف (50% TP): نقل وقف الخسارة للصفقة #{pos_id_str} "
-                    f"({sym_name} {side_str}) إلى {new_sl_price:.5f} (هامش {buffer_pips} نقطة)."
+                    f"({sym_name} {side_str}) إلى سعر {new_sl_price:.5f} "
+                    f"(الدخول {entry_price:.5f} + هامش {buffer_pips} نقطة)."
                 )
 
         if order_info is None:
@@ -576,7 +607,8 @@ def run_ctrader_session(
                 same_symbol_open = [
                     p
                     for p in state["open_positions"]
-                    if int(getattr(p.tradeData, "symbolId", -1)) == state["target_symbol_id"]
+                    if int(getattr(p.tradeData, "symbolId", -1))
+                    == state["target_symbol_id"]
                 ]
                 if len(same_symbol_open) >= MAX_PER_SYMBOL:
                     finish(
@@ -599,9 +631,18 @@ def run_ctrader_session(
             res = Protobuf.extract(msg)
             for sym in res.symbol:
                 sid = int(sym.symbolId)
-                pip_pos = int(getattr(sym, "pipPosition", state["pip_position"]) or state["pip_position"])
+                pip_pos = int(
+                    getattr(sym, "pipPosition", state["pip_position"])
+                    or state["pip_position"]
+                )
                 state["symbol_meta"][sid] = {
-                    "name": str(getattr(sym, "symbolName", state["symbol_meta"].get(sid, {}).get("name", f"SYM_{sid}"))),
+                    "name": str(
+                        getattr(
+                            sym,
+                            "symbolName",
+                            state["symbol_meta"].get(sid, {}).get("name", f"SYM_{sid}"),
+                        )
+                    ),
                     "pip_position": pip_pos,
                 }
                 if sid == state["target_symbol_id"]:
@@ -739,21 +780,40 @@ def main() -> None:
 
     active_sig = extract_active_signal_payload(raw_data) if raw_data else None
     if active_sig is None:
-        print("الحالة الحالية WAIT: لا توجد إشارة تنفيذ جديدة؛ جاري فحص تأمين نصف الهدف للمراكز المفتوحة...")
+        print(
+            "الحالة الحالية WAIT: لا توجد إشارة تنفيذ جديدة؛ "
+            "جاري فحص تأمين نصف الهدف للمراكز المفتوحة..."
+        )
         run_ctrader_session(creds=creds, order_info=None, exec_state=exec_state)
         return
 
     fingerprint = build_fingerprint(active_sig)
     signal_id = get_signal_id(active_sig)
 
-    symbol_name = str(
-        active_sig.get("symbol_name") or active_sig.get("asset") or active_sig.get("symbol") or ""
-    ).strip().upper()
-    action = str(
-        active_sig.get("trade_side") or active_sig.get("action") or active_sig.get("side") or ""
-    ).strip().upper()
+    symbol_name = (
+        str(
+            active_sig.get("symbol_name")
+            or active_sig.get("asset")
+            or active_sig.get("symbol")
+            or ""
+        )
+        .strip()
+        .upper()
+    )
+    action = (
+        str(
+            active_sig.get("trade_side")
+            or active_sig.get("action")
+            or active_sig.get("side")
+            or ""
+        )
+        .strip()
+        .upper()
+    )
 
-    allowed, reason = check_signal_allowed(signal_id, fingerprint, symbol_name, action, exec_state)
+    allowed, reason = check_signal_allowed(
+        signal_id, fingerprint, symbol_name, action, exec_state
+    )
     if not allowed:
         print(reason)
         run_ctrader_session(creds=creds, order_info=None, exec_state=exec_state)
