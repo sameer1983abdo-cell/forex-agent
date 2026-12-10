@@ -87,7 +87,8 @@
     "3d986142e9183c7c",
     "e8dca02818ac6ca9",
     "9ea81e8e5d0c006f",
-    "GBPJPY:BUY:1796760936"
+    "GBPJPY:BUY:1796760936",
+    "EURUSD:SELL:1796930109"
   ],
   "executed_fingerprints": [
     "18c08a68678b1caa404264e48f3a7c503b22282ddcadfe5fe518ad5b6e8e5baa",
@@ -169,7 +170,8 @@
     "cf5ad438817e3fc1cde3ed0ecf35c58f3fbeb7baffc3d2e830c69c3dc6eb9326",
     "6b0746fd2d2945ecd11a7df7ecefe893059d99ce3fc27827df7fabbc68fc7a8f",
     "4695a36646d62a89b78c70f8cf1b31a0aafc24fc14219ac5b63a3b6ed1855853",
-    "d4089a2c82a3d78b94b09cb68b6082dce33ac428513557baafbc3e6c51b7f8e7"
+    "d4089a2c82a3d78b94b09cb68b6082dce33ac428513557baafbc3e6c51b7f8e7",
+    "ef9e802d7ca3db46e2640161f49e1991b5bde07228e1d2f2695e1db8e4f0905f"
   ],
   "recent_trades": [
     {
@@ -1133,8 +1135,22 @@
       "fingerprint": "d4089a2c82a3d78b94b09cb68b6082dce33ac428513557baafbc3e6c51b7f8e7",
       "timestamp": 1796760945.4385984,
       "executed_at_utc": "2026-12-08T20:15:45.438602+00:00"
+    },
+    {
+      "signal_id": "EURUSD:SELL:1796930109",
+      "symbol": "EURUSD",
+      "side": "SELL",
+      "lots": 0.01,
+      "sl_pips": 30,
+      "tp_pips": 60,
+      "half_tp_be": true,
+      "be_buffer_pips": 3.0,
+      "position_id": "45593586",
+      "fingerprint": "ef9e802d7ca3db46e2640161f49e1991b5bde07228e1d2f2695e1db8e4f0905f",
+      "timestamp": 1796930141.8699377,
+      "executed_at_utc": "2026-12-10T19:15:41.869940+00:00"
     }
   ],
-  "last_signal_id": "GBPJPY:BUY:1796760936",
-  "last_fingerprint": "d4089a2c82a3d78b94b09cb68b6082dce33ac428513557baafbc3e6c51b7f8e7"
+  "last_signal_id": "EURUSD:SELL:1796930109",
+  "last_fingerprint": "ef9e802d7ca3db46e2640161f49e1991b5bde07228e1d2f2695e1db8e4f0905f"
 }
