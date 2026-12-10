@@ -89,7 +89,8 @@
     "9ea81e8e5d0c006f",
     "GBPJPY:BUY:1796760936",
     "EURUSD:SELL:1796930109",
-    "XAUUSD:SELL:1796934038"
+    "XAUUSD:SELL:1796934038",
+    "GBPUSD:SELL:1796937312"
   ],
   "executed_fingerprints": [
     "18c08a68678b1caa404264e48f3a7c503b22282ddcadfe5fe518ad5b6e8e5baa",
@@ -173,7 +174,8 @@
     "4695a36646d62a89b78c70f8cf1b31a0aafc24fc14219ac5b63a3b6ed1855853",
     "d4089a2c82a3d78b94b09cb68b6082dce33ac428513557baafbc3e6c51b7f8e7",
     "ef9e802d7ca3db46e2640161f49e1991b5bde07228e1d2f2695e1db8e4f0905f",
-    "9bc39e48ff0f835ecd8cf410f028c3d66982dcad307d348cec6c3adec15d5ecc"
+    "9bc39e48ff0f835ecd8cf410f028c3d66982dcad307d348cec6c3adec15d5ecc",
+    "e891022f8b8653c8a9dee595529293c09b720838319b04f26ca8b2b9844f8f4d"
   ],
   "recent_trades": [
     {
@@ -1165,8 +1167,22 @@
       "fingerprint": "9bc39e48ff0f835ecd8cf410f028c3d66982dcad307d348cec6c3adec15d5ecc",
       "timestamp": 1796934649.1456838,
       "executed_at_utc": "2026-12-10T20:30:49.145686+00:00"
+    },
+    {
+      "signal_id": "GBPUSD:SELL:1796937312",
+      "symbol": "GBPUSD",
+      "side": "SELL",
+      "lots": 0.01,
+      "sl_pips": 35,
+      "tp_pips": 70,
+      "half_tp_be": true,
+      "be_buffer_pips": 4.0,
+      "position_id": "45593823",
+      "fingerprint": "e891022f8b8653c8a9dee595529293c09b720838319b04f26ca8b2b9844f8f4d",
+      "timestamp": 1796937340.9255664,
+      "executed_at_utc": "2026-12-10T21:15:40.925570+00:00"
     }
   ],
-  "last_signal_id": "XAUUSD:SELL:1796934038",
-  "last_fingerprint": "9bc39e48ff0f835ecd8cf410f028c3d66982dcad307d348cec6c3adec15d5ecc"
+  "last_signal_id": "GBPUSD:SELL:1796937312",
+  "last_fingerprint": "e891022f8b8653c8a9dee595529293c09b720838319b04f26ca8b2b9844f8f4d"
 }
