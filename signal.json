@@ -1,80 +1,67 @@
 {
-  "updated_at_utc": "2026-12-11 03:15:32 UTC",
-  "status": "ACTIVE",
-  "signals": [
-    {
-      "asset": "BTCUSD",
-      "status": "ACTIVE",
-      "action": "SELL",
-      "reason": "ENSEMBLE_30_100_RSI21_SELL",
-      "price": 46436.48828125,
-      "sl_pips": 250,
-      "tp_pips": 500,
-      "half_tp_be": true,
-      "be_buffer_pips": 25,
-      "candle_ts": 1796958930
-    }
-  ],
+  "updated_at_utc": "2026-12-11 03:30:42 UTC",
+  "status": "WAIT",
+  "signals": [],
   "all_assets": [
     {
       "asset": "EURUSD",
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 1.0773539543151855,
+      "price": 1.0772379636764526,
       "sl_pips": 30,
       "tp_pips": 60,
       "half_tp_be": true,
       "be_buffer_pips": 3,
-      "candle_ts": 1796958909
+      "candle_ts": 1796959809
     },
     {
       "asset": "GBPUSD",
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 1.2907055616378784,
+      "price": 1.2905224561691284,
       "sl_pips": 35,
       "tp_pips": 70,
       "half_tp_be": true,
       "be_buffer_pips": 4,
-      "candle_ts": 1796958909
+      "candle_ts": 1796959809
     },
     {
       "asset": "GBPJPY",
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 208.46400451660156,
+      "price": 208.5229949951172,
       "sl_pips": 50,
       "tp_pips": 100,
       "half_tp_be": true,
       "be_buffer_pips": 6,
-      "candle_ts": 1796958931
+      "candle_ts": 1796959842
     },
     {
       "asset": "XAUUSD",
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 3666.10009765625,
+      "price": 3668.5,
       "sl_pips": 80,
       "tp_pips": 160,
       "half_tp_be": true,
       "be_buffer_pips": 8,
-      "candle_ts": 1796958330
+      "candle_ts": 1796959239
     },
     {
       "asset": "BTCUSD",
-      "status": "ACTIVE",
-      "action": "SELL",
-      "reason": "ENSEMBLE_30_100_RSI21_SELL",
-      "price": 46436.48828125,
+      "status": "WAIT",
+      "action": "NONE",
+      "reason": "no_crossover",
+      "price": 46781.671875,
       "sl_pips": 250,
       "tp_pips": 500,
       "half_tp_be": true,
       "be_buffer_pips": 25,
-      "candle_ts": 1796958930
+      "candle_ts": 1796959839
     }
   ]
 }
