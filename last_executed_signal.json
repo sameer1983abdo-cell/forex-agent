@@ -91,7 +91,8 @@
     "EURUSD:SELL:1796930109",
     "XAUUSD:SELL:1796934038",
     "GBPUSD:SELL:1796937312",
-    "BTCUSD:SELL:1796958930"
+    "BTCUSD:SELL:1796958930",
+    "GBPJPY:SELL:1796973335"
   ],
   "executed_fingerprints": [
     "18c08a68678b1caa404264e48f3a7c503b22282ddcadfe5fe518ad5b6e8e5baa",
@@ -177,7 +178,8 @@
     "ef9e802d7ca3db46e2640161f49e1991b5bde07228e1d2f2695e1db8e4f0905f",
     "9bc39e48ff0f835ecd8cf410f028c3d66982dcad307d348cec6c3adec15d5ecc",
     "e891022f8b8653c8a9dee595529293c09b720838319b04f26ca8b2b9844f8f4d",
-    "2beecfe05fabe13c918023c7c717d8c25a0e359c433b7648877d603c8e9273b9"
+    "2beecfe05fabe13c918023c7c717d8c25a0e359c433b7648877d603c8e9273b9",
+    "399d2779db6663152d62cd91d4eed499271202dc69ce32ed058073dcaafc846b"
   ],
   "recent_trades": [
     {
@@ -1197,8 +1199,22 @@
       "fingerprint": "2beecfe05fabe13c918023c7c717d8c25a0e359c433b7648877d603c8e9273b9",
       "timestamp": 1796958939.4723005,
       "executed_at_utc": "2026-12-11T03:15:39.472304+00:00"
+    },
+    {
+      "signal_id": "GBPJPY:SELL:1796973335",
+      "symbol": "GBPJPY",
+      "side": "SELL",
+      "lots": 0.01,
+      "sl_pips": 50,
+      "tp_pips": 100,
+      "half_tp_be": true,
+      "be_buffer_pips": 6.0,
+      "position_id": "45595958",
+      "fingerprint": "399d2779db6663152d62cd91d4eed499271202dc69ce32ed058073dcaafc846b",
+      "timestamp": 1796973344.6531632,
+      "executed_at_utc": "2026-12-11T07:15:44.653166+00:00"
     }
   ],
-  "last_signal_id": "BTCUSD:SELL:1796958930",
-  "last_fingerprint": "2beecfe05fabe13c918023c7c717d8c25a0e359c433b7648877d603c8e9273b9"
+  "last_signal_id": "GBPJPY:SELL:1796973335",
+  "last_fingerprint": "399d2779db6663152d62cd91d4eed499271202dc69ce32ed058073dcaafc846b"
 }
