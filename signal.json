@@ -1,5 +1,5 @@
 {
-  "updated_at_utc": "2026-12-12 23:45:35 UTC",
+  "updated_at_utc": "2026-12-13 00:00:47 UTC",
   "status": "WAIT",
   "signals": [],
   "all_assets": [
@@ -25,7 +25,7 @@
       "tp_pips": 70,
       "half_tp_be": true,
       "be_buffer_pips": 4,
-      "candle_ts": 1797026400
+      "candle_ts": 1797033540
     },
     {
       "asset": "GBPJPY",
@@ -56,12 +56,12 @@
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 47531.390625,
+      "price": 47631.921875,
       "sl_pips": 250,
       "tp_pips": 500,
       "half_tp_be": true,
       "be_buffer_pips": 25,
-      "candle_ts": 1797119132
+      "candle_ts": 1797120042
     }
   ]
 }
