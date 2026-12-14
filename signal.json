@@ -1,5 +1,5 @@
 {
-  "updated_at_utc": "2026-12-14 21:15:33 UTC",
+  "updated_at_utc": "2026-12-14 21:30:44 UTC",
   "status": "WAIT",
   "signals": [],
   "all_assets": [
@@ -13,55 +13,55 @@
       "tp_pips": 60,
       "half_tp_be": true,
       "be_buffer_pips": 3,
-      "candle_ts": 1797282885
+      "candle_ts": 1797283785
     },
     {
       "asset": "GBPUSD",
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 1.284438967704773,
+      "price": 1.2846699953079224,
       "sl_pips": 35,
       "tp_pips": 70,
       "half_tp_be": true,
       "be_buffer_pips": 4,
-      "candle_ts": 1797282885
+      "candle_ts": 1797283785
     },
     {
       "asset": "GBPJPY",
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 207.7570037841797,
+      "price": 207.84300231933594,
       "sl_pips": 50,
       "tp_pips": 100,
       "half_tp_be": true,
       "be_buffer_pips": 6,
-      "candle_ts": 1797282930
+      "candle_ts": 1797283843
     },
     {
       "asset": "XAUUSD",
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 3682.89990234375,
+      "price": 3684.89990234375,
       "sl_pips": 80,
       "tp_pips": 160,
       "half_tp_be": true,
       "be_buffer_pips": 8,
-      "candle_ts": 1797282328
+      "candle_ts": 1797283239
     },
     {
       "asset": "BTCUSD",
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 46433.421875,
+      "price": 46405.41015625,
       "sl_pips": 250,
       "tp_pips": 500,
       "half_tp_be": true,
       "be_buffer_pips": 25,
-      "candle_ts": 1797282932
+      "candle_ts": 1797283841
     }
   ]
 }
