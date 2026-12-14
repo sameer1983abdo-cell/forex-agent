@@ -99,13 +99,21 @@ def is_late_or_counter_stretch(candles: list[dict], action: str, max_ext_pct: fl
 def evaluate_asset(asset: str, ticker: str) -> dict:
     candles = fetch_yahoo_candles(ticker)
     cfg = RISK_CONFIG[asset]
-    if len(candles) < 105:
+    candle_count = len(candles)
+
+    if candle_count < 105:
         return {
             "asset": asset,
             "status": "WAIT",
             "action": "NONE",
             "reason": "insufficient_candles",
             "candle_ts": candles[-1]["ts"] if candles else 0,
+            "diagnostics": {
+                "candle_count": candle_count,
+                "minimum_required_candles": 105,
+                "indicator_status": "not_calculated",
+                "blocking_reasons": ["insufficient_candles"],
+            },
         }
 
     closes = [c["close"] for c in candles]
@@ -113,16 +121,29 @@ def evaluate_asset(asset: str, ticker: str) -> dict:
     sma100_prev = sma(closes[:-1], 100)
     sma30_curr = sma(closes, 30)
     sma100_curr = sma(closes, 100)
-    sma200_curr = sma(closes, 200) if len(closes) >= 200 else sma100_curr
+    sma200_curr = sma(closes, 200) if candle_count >= 200 else sma100_curr
     rsi21 = rsi(closes, 21)
+
+    # Diagnostics only: retain the exact original entry conditions below.
+    sma200_source = "SMA200" if candle_count >= 200 else "SMA100_fallback"
+    trend_reference = sma200_curr or sma100_curr
+    indicators_ready = None not in (sma30_prev, sma100_prev, sma30_curr, sma100_curr, rsi21)
+
+    bullish_cross = False
+    bearish_cross = False
+    if indicators_ready:
+        bullish_cross = sma30_prev <= sma100_prev and sma30_curr > sma100_curr
+        bearish_cross = sma30_prev >= sma100_prev and sma30_curr < sma100_curr
+
+    buy_rsi_pass = rsi21 is not None and rsi21 >= 48
+    sell_rsi_pass = rsi21 is not None and rsi21 <= 52
+    buy_trend_pass = trend_reference is not None and closes[-1] >= trend_reference * 0.992
+    sell_trend_pass = trend_reference is not None and closes[-1] <= trend_reference * 1.008
 
     action = "NONE"
     reason = "no_crossover"
 
-    if None not in (sma30_prev, sma100_prev, sma30_curr, sma100_curr, rsi21):
-        bullish_cross = sma30_prev <= sma100_prev and sma30_curr > sma100_curr
-        bearish_cross = sma30_prev >= sma100_prev and sma30_curr < sma100_curr
-
+    if indicators_ready:
         if bullish_cross and rsi21 >= 48 and closes[-1] >= (sma200_curr or sma100_curr) * 0.992:
             action = "BUY"
             reason = "ENSEMBLE_30_100_RSI21_BUY"
@@ -130,9 +151,52 @@ def evaluate_asset(asset: str, ticker: str) -> dict:
             action = "SELL"
             reason = "ENSEMBLE_30_100_RSI21_SELL"
 
+    blocking_reasons = []
+    if not indicators_ready:
+        blocking_reasons.append("indicator_data_unavailable")
+    elif bullish_cross:
+        if not buy_rsi_pass:
+            blocking_reasons.append("rsi_below_buy_threshold_48")
+        if not buy_trend_pass:
+            blocking_reasons.append("price_below_buy_trend_threshold")
+    elif bearish_cross:
+        if not sell_rsi_pass:
+            blocking_reasons.append("rsi_above_sell_threshold_52")
+        if not sell_trend_pass:
+            blocking_reasons.append("price_above_sell_trend_threshold")
+    else:
+        blocking_reasons.append("no_sma30_sma100_crossover")
+
+    diagnostics = {
+        "candle_count": candle_count,
+        "indicator_status": "ready" if indicators_ready else "incomplete",
+        "sma30_previous": round(sma30_prev, 8) if sma30_prev is not None else None,
+        "sma100_previous": round(sma100_prev, 8) if sma100_prev is not None else None,
+        "sma30_current": round(sma30_curr, 8) if sma30_curr is not None else None,
+        "sma100_current": round(sma100_curr, 8) if sma100_curr is not None else None,
+        "sma200_current": round(sma200_curr, 8) if sma200_curr is not None else None,
+        "trend_reference_used": sma200_source,
+        "trend_reference_value": round(trend_reference, 8) if trend_reference is not None else None,
+        "rsi21": round(rsi21, 4) if rsi21 is not None else None,
+        "bullish_crossover": bullish_cross,
+        "bearish_crossover": bearish_cross,
+        "buy_rsi_pass": buy_rsi_pass,
+        "sell_rsi_pass": sell_rsi_pass,
+        "buy_trend_pass": buy_trend_pass,
+        "sell_trend_pass": sell_trend_pass,
+        "blocking_reasons": blocking_reasons,
+    }
+
     if action != "NONE" and asset in ("XAUUSD", "BTCUSD"):
         blocked, filter_reason = is_late_or_counter_stretch(candles, action, cfg["max_ext_pct"])
+        diagnostics["extension_filter"] = {
+            "applied": True,
+            "passed": not blocked,
+            "max_ext_pct": cfg["max_ext_pct"],
+            "result": filter_reason,
+        }
         if blocked:
+            diagnostics["blocking_reasons"].append(filter_reason)
             return {
                 "asset": asset,
                 "status": "WAIT",
@@ -140,7 +204,15 @@ def evaluate_asset(asset: str, ticker: str) -> dict:
                 "reason": filter_reason,
                 "price": closes[-1],
                 "candle_ts": candles[-1]["ts"],
+                "diagnostics": diagnostics,
             }
+    else:
+        diagnostics["extension_filter"] = {
+            "applied": asset in ("XAUUSD", "BTCUSD"),
+            "passed": None,
+            "max_ext_pct": cfg["max_ext_pct"],
+            "result": "not_evaluated_no_candidate_signal",
+        }
 
     return {
         "asset": asset,
@@ -153,14 +225,17 @@ def evaluate_asset(asset: str, ticker: str) -> dict:
         "half_tp_be": cfg["half_tp_be"],
         "be_buffer_pips": cfg["be_buffer_pips"],
         "candle_ts": candles[-1]["ts"],
+        "diagnostics": diagnostics,
     }
 
 
 def append_log(entry: dict) -> None:
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    diagnostics = entry.get("diagnostics", {})
     line = (
         f"[{now_str}] ASSET={entry.get('asset')} STATUS={entry.get('status')} "
-        f"ACTION={entry.get('action')} REASON={entry.get('reason')} CANDLE_TS={entry.get('candle_ts')}\n"
+        f"ACTION={entry.get('action')} REASON={entry.get('reason')} CANDLE_TS={entry.get('candle_ts')} "
+        f"DIAGNOSTICS={json.dumps(diagnostics, sort_keys=True)}\n"
     )
     with open(LOG_FILE, "a", encoding="utf-8") as f:
         f.write(line)
@@ -180,6 +255,10 @@ def main() -> None:
                 "action": "NONE",
                 "reason": f"error_{type(exc).__name__}",
                 "candle_ts": int(time.time()),
+                "diagnostics": {
+                    "indicator_status": "evaluation_error",
+                    "error_type": type(exc).__name__,
+                },
             }
         scan_results.append(res)
         append_log(res)
