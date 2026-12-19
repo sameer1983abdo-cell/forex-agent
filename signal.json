@@ -1,5 +1,5 @@
 {
-  "updated_at_utc": "2026-12-19 16:45:39 UTC",
+  "updated_at_utc": "2026-12-19 17:00:51 UTC",
   "status": "WAIT",
   "signals": [],
   "all_assets": [
@@ -61,7 +61,7 @@
       "tp_pips": 500,
       "half_tp_be": true,
       "be_buffer_pips": 25,
-      "candle_ts": 1797698718
+      "candle_ts": 1797699645
     }
   ]
 }
