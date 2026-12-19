@@ -1,5 +1,5 @@
 {
-  "updated_at_utc": "2026-12-19 08:30:41 UTC",
+  "updated_at_utc": "2026-12-19 08:38:06 UTC",
   "status": "WAIT",
   "signals": [],
   "all_assets": [
@@ -44,7 +44,7 @@
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 3677.89990234375,
+      "price": 3675.10009765625,
       "sl_pips": 80,
       "tp_pips": 160,
       "half_tp_be": true,
@@ -56,12 +56,12 @@
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 47237.609375,
+      "price": 47149.171875,
       "sl_pips": 250,
       "tp_pips": 500,
       "half_tp_be": true,
       "be_buffer_pips": 25,
-      "candle_ts": 1797669036
+      "candle_ts": 1797669480
     }
   ]
 }
