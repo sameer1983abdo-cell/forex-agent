@@ -1,20 +1,7 @@
 {
-  "updated_at_utc": "2026-12-23 20:00:50 UTC",
-  "status": "ACTIVE",
-  "signals": [
-    {
-      "asset": "GBPJPY",
-      "status": "ACTIVE",
-      "action": "SELL",
-      "reason": "ENSEMBLE_30_100_RSI21_SELL",
-      "price": 206.2899932861328,
-      "sl_pips": 50,
-      "tp_pips": 100,
-      "half_tp_be": true,
-      "be_buffer_pips": 6,
-      "candle_ts": 1798056049
-    }
-  ],
+  "updated_at_utc": "2026-12-23 20:15:43 UTC",
+  "status": "WAIT",
+  "signals": [],
   "all_assets": [
     {
       "asset": "EURUSD",
@@ -26,55 +13,55 @@
       "tp_pips": 60,
       "half_tp_be": true,
       "be_buffer_pips": 3,
-      "candle_ts": 1798056009
+      "candle_ts": 1798056909
     },
     {
       "asset": "GBPUSD",
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 1.2747784852981567,
+      "price": 1.2748922109603882,
       "sl_pips": 35,
       "tp_pips": 70,
       "half_tp_be": true,
       "be_buffer_pips": 4,
-      "candle_ts": 1798056009
+      "candle_ts": 1798056909
     },
     {
       "asset": "GBPJPY",
-      "status": "ACTIVE",
-      "action": "SELL",
-      "reason": "ENSEMBLE_30_100_RSI21_SELL",
-      "price": 206.2899932861328,
+      "status": "WAIT",
+      "action": "NONE",
+      "reason": "no_crossover",
+      "price": 206.29600524902344,
       "sl_pips": 50,
       "tp_pips": 100,
       "half_tp_be": true,
       "be_buffer_pips": 6,
-      "candle_ts": 1798056049
+      "candle_ts": 1798056941
     },
     {
       "asset": "XAUUSD",
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 3624.5,
+      "price": 3626.5,
       "sl_pips": 80,
       "tp_pips": 160,
       "half_tp_be": true,
       "be_buffer_pips": 8,
-      "candle_ts": 1798055444
+      "candle_ts": 1798056332
     },
     {
       "asset": "BTCUSD",
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 47052.1484375,
+      "price": 47020.5390625,
       "sl_pips": 250,
       "tp_pips": 500,
       "half_tp_be": true,
       "be_buffer_pips": 25,
-      "candle_ts": 1798056047
+      "candle_ts": 1798056940
     }
   ]
 }
