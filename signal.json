@@ -1,5 +1,5 @@
 {
-  "updated_at_utc": "2026-12-23 07:15:37 UTC",
+  "updated_at_utc": "2026-12-23 07:30:56 UTC",
   "status": "ACTIVE",
   "signals": [
     {
@@ -7,12 +7,12 @@
       "status": "ACTIVE",
       "action": "BUY",
       "reason": "ENSEMBLE_30_100_RSI21_BUY",
-      "price": 47316.640625,
+      "price": 47338.21875,
       "sl_pips": 250,
       "tp_pips": 500,
       "half_tp_be": true,
       "be_buffer_pips": 25,
-      "candle_ts": 1798010132
+      "candle_ts": 1798011051
     }
   ],
   "all_assets": [
@@ -21,60 +21,60 @@
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 1.0689470767974854,
+      "price": 1.0686043500900269,
       "sl_pips": 30,
       "tp_pips": 60,
       "half_tp_be": true,
       "be_buffer_pips": 3,
-      "candle_ts": 1798010108
+      "candle_ts": 1798011008
     },
     {
       "asset": "GBPUSD",
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 1.276796817779541,
+      "price": 1.2769924402236938,
       "sl_pips": 35,
       "tp_pips": 70,
       "half_tp_be": true,
       "be_buffer_pips": 4,
-      "candle_ts": 1798010108
+      "candle_ts": 1798011008
     },
     {
       "asset": "GBPJPY",
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 206.3800048828125,
+      "price": 206.49099731445312,
       "sl_pips": 50,
       "tp_pips": 100,
       "half_tp_be": true,
       "be_buffer_pips": 6,
-      "candle_ts": 1798010135
+      "candle_ts": 1798011055
     },
     {
       "asset": "XAUUSD",
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 3608.60009765625,
+      "price": 3611.699951171875,
       "sl_pips": 80,
       "tp_pips": 160,
       "half_tp_be": true,
       "be_buffer_pips": 8,
-      "candle_ts": 1798009526
+      "candle_ts": 1798010445
     },
     {
       "asset": "BTCUSD",
       "status": "ACTIVE",
       "action": "BUY",
       "reason": "ENSEMBLE_30_100_RSI21_BUY",
-      "price": 47316.640625,
+      "price": 47338.21875,
       "sl_pips": 250,
       "tp_pips": 500,
       "half_tp_be": true,
       "be_buffer_pips": 25,
-      "candle_ts": 1798010132
+      "candle_ts": 1798011051
     }
   ]
 }
