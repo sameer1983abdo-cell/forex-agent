@@ -1,67 +1,80 @@
 {
-  "updated_at_utc": "2026-12-24 15:00:51 UTC",
-  "status": "WAIT",
-  "signals": [],
+  "updated_at_utc": "2026-12-24 15:15:37 UTC",
+  "status": "ACTIVE",
+  "signals": [
+    {
+      "asset": "GBPJPY",
+      "status": "ACTIVE",
+      "action": "BUY",
+      "reason": "ENSEMBLE_30_100_RSI21_BUY",
+      "price": 207.4980010986328,
+      "sl_pips": 50,
+      "tp_pips": 100,
+      "half_tp_be": true,
+      "be_buffer_pips": 6,
+      "candle_ts": 1798125336
+    }
+  ],
   "all_assets": [
     {
       "asset": "EURUSD",
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 1.0715816020965576,
+      "price": 1.0716965198516846,
       "sl_pips": 30,
       "tp_pips": 60,
       "half_tp_be": true,
       "be_buffer_pips": 3,
-      "candle_ts": 1798124411
+      "candle_ts": 1798125312
     },
     {
       "asset": "GBPUSD",
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 1.2809510231018066,
+      "price": 1.2817062139511108,
       "sl_pips": 35,
       "tp_pips": 70,
       "half_tp_be": true,
       "be_buffer_pips": 4,
-      "candle_ts": 1798124411
+      "candle_ts": 1798125312
     },
     {
       "asset": "GBPJPY",
-      "status": "WAIT",
-      "action": "NONE",
-      "reason": "no_crossover",
-      "price": 207.33599853515625,
+      "status": "ACTIVE",
+      "action": "BUY",
+      "reason": "ENSEMBLE_30_100_RSI21_BUY",
+      "price": 207.4980010986328,
       "sl_pips": 50,
       "tp_pips": 100,
       "half_tp_be": true,
       "be_buffer_pips": 6,
-      "candle_ts": 1798124449
+      "candle_ts": 1798125336
     },
     {
       "asset": "XAUUSD",
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 3651.300048828125,
+      "price": 3661.300048828125,
       "sl_pips": 80,
       "tp_pips": 160,
       "half_tp_be": true,
       "be_buffer_pips": 8,
-      "candle_ts": 1798123846
+      "candle_ts": 1798124735
     },
     {
       "asset": "BTCUSD",
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 49137.69921875,
+      "price": 49633.9296875,
       "sl_pips": 250,
       "tp_pips": 500,
       "half_tp_be": true,
       "be_buffer_pips": 25,
-      "candle_ts": 1798124450
+      "candle_ts": 1798125333
     }
   ]
 }
