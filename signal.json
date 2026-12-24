@@ -1,5 +1,5 @@
 {
-  "updated_at_utc": "2026-12-24 16:46:08 UTC",
+  "updated_at_utc": "2026-12-24 17:00:48 UTC",
   "status": "ACTIVE",
   "signals": [
     {
@@ -7,12 +7,12 @@
       "status": "ACTIVE",
       "action": "BUY",
       "reason": "ENSEMBLE_30_100_RSI21_BUY",
-      "price": 207.1739959716797,
+      "price": 207.08799743652344,
       "sl_pips": 50,
       "tp_pips": 100,
       "half_tp_be": true,
       "be_buffer_pips": 6,
-      "candle_ts": 1798130766
+      "candle_ts": 1798131646
     }
   ],
   "all_assets": [
@@ -21,60 +21,60 @@
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 1.0708931684494019,
+      "price": 1.0713521242141724,
       "sl_pips": 30,
       "tp_pips": 60,
       "half_tp_be": true,
       "be_buffer_pips": 3,
-      "candle_ts": 1798130709
+      "candle_ts": 1798131609
     },
     {
       "asset": "GBPUSD",
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 1.2795906066894531,
+      "price": 1.279967188835144,
       "sl_pips": 35,
       "tp_pips": 70,
       "half_tp_be": true,
       "be_buffer_pips": 4,
-      "candle_ts": 1798130709
+      "candle_ts": 1798131609
     },
     {
       "asset": "GBPJPY",
       "status": "ACTIVE",
       "action": "BUY",
       "reason": "ENSEMBLE_30_100_RSI21_BUY",
-      "price": 207.1739959716797,
+      "price": 207.08799743652344,
       "sl_pips": 50,
       "tp_pips": 100,
       "half_tp_be": true,
       "be_buffer_pips": 6,
-      "candle_ts": 1798130766
+      "candle_ts": 1798131646
     },
     {
       "asset": "XAUUSD",
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 3650.0,
+      "price": 3645.0,
       "sl_pips": 80,
       "tp_pips": 160,
       "half_tp_be": true,
       "be_buffer_pips": 8,
-      "candle_ts": 1798130159
+      "candle_ts": 1798131046
     },
     {
       "asset": "BTCUSD",
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 49811.4296875,
+      "price": 49698.98828125,
       "sl_pips": 250,
       "tp_pips": 500,
       "half_tp_be": true,
       "be_buffer_pips": 25,
-      "candle_ts": 1798130764
+      "candle_ts": 1798131642
     }
   ]
 }
