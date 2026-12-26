@@ -82,7 +82,7 @@ def refresh_and_store_tokens(
     *, client_id: str, client_secret: str, refresh_token: str,
     github_token: str, repository: str,
 ) -> tuple[str, int]:
-    """Rotate cTrader tokens, persisting the refresh token before the access token."""
+    """Rotate cTrader tokens and persist them with a retry-safe expiry marker."""
     # Preflight GitHub access and secret encryption before rotating cTrader tokens.
     key_data = _github_json("GET", f"{GITHUB_API}/repos/{repository}/actions/secrets/public-key", github_token)
     key_id = key_data.get("key_id")
@@ -90,6 +90,12 @@ def refresh_and_store_tokens(
     if not key_id or not public_key:
         raise TokenRefreshError("GitHub did not return the repository secrets public key.")
     _encrypt_secret(public_key, "preflight-check")
+
+    # Mark the access token as needing refresh before consuming the one-time refresh token.
+    # If a later write fails, the next workflow run will not trust an old access token.
+    _put_github_secret(
+        repository, "CTRADER_TOKEN_EXPIRES_AT", "0", github_token, key_id, public_key
+    )
 
     query = urllib.parse.urlencode({
         "grant_type": "refresh_token",
@@ -114,12 +120,43 @@ def refresh_and_store_tokens(
     if expires_in <= 0:
         raise TokenRefreshError("cTrader returned a non-positive token lifetime.")
 
-    # Refresh tokens rotate and the previous one is invalidated. Persist the new
-    # refresh token first so a later access-token/expiry write can be retried safely.
-    _put_github_secret(repository, "CTRADER_REFRESH_TOKEN", new_refresh_token, github_token, key_id, public_key)
-    _put_github_secret(repository, "CTRADER_ACCESS_TOKEN", access_token, github_token, key_id, public_key)
+    # The refresh token is single-use. If GitHub cannot persist its replacement,
+    # the old token may already be invalid: stop and require re-authorization.
+    try:
+        _put_github_secret(
+            repository, "CTRADER_REFRESH_TOKEN", new_refresh_token,
+            github_token, key_id, public_key,
+        )
+    except TokenRefreshError:
+        raise TokenRefreshError(
+            "cTrader rotated the refresh token, but GitHub could not save the new one. "
+            "Do not retry with the previous token; re-authorize the cTrader app and update both token secrets."
+        ) from None
+
+    # Expiry remains zero until both new token values have been stored. A later
+    # run can safely refresh again using the newly persisted refresh token.
+    try:
+        _put_github_secret(
+            repository, "CTRADER_ACCESS_TOKEN", access_token,
+            github_token, key_id, public_key,
+        )
+    except TokenRefreshError:
+        raise TokenRefreshError(
+            "The new refresh token was saved, but saving the access token failed. "
+            "Expiry remains marked for refresh; the next run can retry using the saved refresh token."
+        ) from None
+
     expires_at = int(time.time()) + expires_in
-    _put_github_secret(repository, "CTRADER_TOKEN_EXPIRES_AT", str(expires_at), github_token, key_id, public_key)
+    try:
+        _put_github_secret(
+            repository, "CTRADER_TOKEN_EXPIRES_AT", str(expires_at),
+            github_token, key_id, public_key,
+        )
+    except TokenRefreshError:
+        raise TokenRefreshError(
+            "Both new token values were saved, but saving the expiry failed. "
+            "Expiry remains marked for refresh; the next run can retry using the saved refresh token."
+        ) from None
     return access_token, expires_at
 
 
