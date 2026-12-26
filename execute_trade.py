@@ -779,6 +779,8 @@ def main() -> None:
 
     client_id = os.getenv("CTRADER_CLIENT_ID", "").strip()
     client_secret = os.getenv("CTRADER_CLIENT_SECRET", "").strip()
+    # May be empty; refresh_if_needed can obtain a replacement from the refresh token.
+    access_token = os.getenv("CTRADER_ACCESS_TOKEN", "").strip()
     account_id_raw = os.getenv("CTRADER_ACCOUNT_ID", "").strip()
 
     # Access tokens may be absent or expired; refresh_if_needed handles that
