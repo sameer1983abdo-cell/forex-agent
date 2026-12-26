@@ -61,6 +61,9 @@ class TokenRotationTests(unittest.TestCase):
                 github_token="gh-token", repository="owner/repo")
         self.assertEqual(access, "new-access")
         self.assertEqual(expiry, 4600)
+        self.assertIn("api.github.com/repos/owner/repo/actions/secrets/public-key", calls[0][1])
+        self.assertIn("openapi.ctrader.com/apps/token", calls[1][1])
+        encrypt.assert_called_once_with("public-key", "preflight-check")
         self.assertEqual([c[1] for c in calls if c[0] == "PUT_SECRET"], [
             "CTRADER_REFRESH_TOKEN", "CTRADER_ACCESS_TOKEN", "CTRADER_TOKEN_EXPIRES_AT"])
 
