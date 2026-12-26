@@ -22,7 +22,8 @@ class TokenRefreshError(RuntimeError):
 def _read_json_response(request: urllib.request.Request, timeout: int = 20) -> dict[str, Any]:
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            payload = json.loads(response.read().decode("utf-8"))
+            raw = response.read()
+            payload = json.loads(raw.decode("utf-8")) if raw else {}
     except urllib.error.HTTPError as exc:
         # Do not include the request URL: cTrader OAuth query parameters contain secrets.
         raise TokenRefreshError(f"HTTP request failed with status {exc.code}.") from None
