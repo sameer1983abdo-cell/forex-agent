@@ -24,7 +24,7 @@ jobs:
       - name: Install cTrader Open API client
         run: python -m pip install --disable-pip-version-check ctrader-open-api
 
-      - name: Authenticate application and demo account (read-only)
+      - name: Authenticate application and verify demo account (read-only)
         env:
           CTRADER_CLIENT_ID: ${{ secrets.CTRADER_CLIENT_ID }}
           CTRADER_CLIENT_SECRET: ${{ secrets.CTRADER_CLIENT_SECRET }}
@@ -41,6 +41,8 @@ jobs:
               ProtoOAApplicationAuthReq,
               ProtoOAApplicationAuthRes,
               ProtoOAErrorRes,
+              ProtoOAGetAccountListByAccessTokenReq,
+              ProtoOAGetAccountListByAccessTokenRes,
           )
           from ctrader_open_api.tcpProtocol import TcpProtocol
 
@@ -54,7 +56,7 @@ jobs:
           if missing:
               raise SystemExit("Missing required GitHub Actions secrets: " + ", ".join(missing))
 
-          account_id = int(os.environ["CTRADER_ACCOUNT_ID"].strip())
+          configured_account_id = int(os.environ["CTRADER_ACCOUNT_ID"].strip())
           state = {"finished": False, "success": False}
           port = next((int(getattr(EndPoints, name)) for name in ("PROTOBUF_PORT", "PROTOBUF_DEMO_PORT", "PROTOBUF_LIVE_PORT") if getattr(EndPoints, name, None) is not None), 5035)
           client = Client(EndPoints.PROTOBUF_DEMO_HOST, port, TcpProtocol)
@@ -85,6 +87,7 @@ jobs:
 
           def on_message(_client, message):
               payload_type = message.payloadType
+
               if payload_type == ProtoOAErrorRes().payloadType:
                   error = Protobuf.extract(message)
                   code = getattr(error, "errorCode", "UNKNOWN")
@@ -93,20 +96,47 @@ jobs:
                   return
 
               if payload_type == ProtoOAApplicationAuthRes().payloadType:
-                  print("Application authentication succeeded; authenticating the selected account.")
+                  print("Application authentication succeeded; retrieving accounts authorized for this access token.")
+                  req = ProtoOAGetAccountListByAccessTokenReq()
+                  req.accessToken = os.environ["CTRADER_ACCESS_TOKEN"].strip()
+                  client.send(req)
+                  return
+
+              if payload_type == ProtoOAGetAccountListByAccessTokenRes().payloadType:
+                  response = Protobuf.extract(message)
+                  accounts = list(getattr(response, "ctidTraderAccount", []))
+                  account_ids = [int(item.ctidTraderAccountId) for item in accounts]
+                  if configured_account_id not in account_ids:
+                      finish(
+                          False,
+                          "The configured CTRADER_ACCOUNT_ID is not in the account list authorized for this access token. "
+                          "Returned account count: " + str(len(account_ids)) + ". "
+                          "No account authentication or trading request was sent."
+                      )
+                      return
+
+                  print("Configured account is present in the access-token account list; authenticating that account on DEMO.")
                   req = ProtoOAAccountAuthReq()
-                  req.ctidTraderAccountId = account_id
+                  req.ctidTraderAccountId = configured_account_id
                   req.accessToken = os.environ["CTRADER_ACCESS_TOKEN"].strip()
                   client.send(req)
                   return
 
               if payload_type == ProtoOAAccountAuthRes().payloadType:
                   response = Protobuf.extract(message)
+                  if int(getattr(response, "ctidTraderAccountId", 0)) != configured_account_id:
+                      finish(False, "Safety stop: cTrader authenticated a different account ID.")
+                      return
                   if bool(getattr(response, "isLive", False)):
                       finish(False, "Safety stop: the selected account is LIVE, not DEMO.")
                       return
-                  finish(True, "SUCCESS: cTrader application and DEMO account " + str(account_id) + " authenticated. No trading requests were sent.")
-          
+                  finish(
+                      True,
+                      "SUCCESS: cTrader application and DEMO account "
+                      + str(configured_account_id)
+                      + " authenticated. No trading requests were sent."
+                  )
+
           def on_timeout():
               finish(False, "Timed out waiting for cTrader authentication response.")
 
