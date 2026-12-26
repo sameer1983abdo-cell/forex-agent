@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import MagicMock
 from unittest.mock import patch
 import ctrader_token_manager as manager
 
@@ -36,6 +37,13 @@ class RefreshDecisionTests(unittest.TestCase):
 
 
 class TokenRotationTests(unittest.TestCase):
+    def test_github_204_empty_response_is_accepted(self):
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = b""
+        with patch.object(manager.urllib.request, "urlopen", return_value=response):
+            result = manager._read_json_response(manager.urllib.request.Request("https://api.github.com/example"))
+        self.assertEqual(result, {})
+
     def test_rotates_and_persists_refresh_before_access_and_expiry(self):
         calls = []
         def fake_read_json(request, timeout=20):
