@@ -1,6 +1,10 @@
+import base64
 import unittest
+from urllib.error import HTTPError
 from unittest.mock import MagicMock
 from unittest.mock import patch
+
+from nacl.public import PrivateKey, SealedBox
 
 import ctrader_token_manager as manager
 
@@ -190,6 +194,88 @@ class TokenRotationTests(unittest.TestCase):
                 "owner/repo", "CTRADER_TOKEN_EXPIRES_AT", "0",
                 "gh-token", "key-id", "public-key",
             )
+
+
+    def test_encrypt_secret_can_be_decrypted_with_repository_private_key(self):
+        private_key = PrivateKey.generate()
+        public_key_b64 = base64.b64encode(bytes(private_key.public_key)).decode("ascii")
+
+        encrypted_b64 = manager._encrypt_secret(public_key_b64, "secret-value")
+        encrypted = base64.b64decode(encrypted_b64)
+
+        decrypted = SealedBox(private_key).decrypt(encrypted)
+        self.assertEqual(decrypted.decode("utf-8"), "secret-value")
+
+    def test_github_secret_write_retries_transient_failures(self):
+        with (
+            patch.object(
+                manager,
+                "_github_json",
+                side_effect=[
+                    manager.TokenRefreshError("temporary failure"),
+                    manager.TokenRefreshError("temporary failure"),
+                    {},
+                ],
+            ) as github_json,
+            patch.object(manager, "_encrypt_secret", return_value="encrypted"),
+            patch.object(manager.time, "sleep") as sleep,
+        ):
+            manager._put_github_secret(
+                "owner/repo", "CTRADER_ACCESS_TOKEN", "access",
+                "github-token", "key-id", "public-key",
+            )
+
+        self.assertEqual(github_json.call_count, 3)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [1, 2])
+
+    def test_http_error_does_not_expose_oauth_query_parameters(self):
+        secret_refresh = "refresh-secret-must-not-appear"
+        request_url = (
+            "https://openapi.ctrader.com/apps/token?"
+            "refresh_token=" + secret_refresh + "&client_secret=client-secret"
+        )
+        error = HTTPError(request_url, 401, "Unauthorized", None, None)
+
+        with patch.object(manager.urllib.request, "urlopen", side_effect=error):
+            with self.assertRaises(manager.TokenRefreshError) as raised:
+                manager._read_json_response(
+                    manager.urllib.request.Request(request_url, method="POST")
+                )
+
+        self.assertNotIn(secret_refresh, str(raised.exception))
+        self.assertNotIn("client-secret", str(raised.exception))
+        self.assertIn("401", str(raised.exception))
+
+    def test_invalid_token_lifetime_does_not_save_rotated_token_values(self):
+        with (
+            patch.object(
+                manager,
+                "_read_json_response",
+                side_effect=[
+                    {"key_id": "key-id", "key": "public-key"},
+                    {
+                        "accessToken": "new-access",
+                        "refreshToken": "new-refresh",
+                        "expiresIn": "not-a-number",
+                    },
+                ],
+            ),
+            patch.object(manager, "_encrypt_secret", return_value="encrypted"),
+            patch.object(manager, "_put_github_secret") as put_secret,
+        ):
+            with self.assertRaisesRegex(manager.TokenRefreshError, "invalid token lifetime"):
+                manager.refresh_and_store_tokens(
+                    client_id="id",
+                    client_secret="secret",
+                    refresh_token="old-refresh",
+                    github_token="gh-token",
+                    repository="owner/repo",
+                )
+
+        put_secret.assert_called_once_with(
+            "owner/repo", "CTRADER_TOKEN_EXPIRES_AT", "0",
+            "gh-token", "key-id", "public-key",
+        )
 
 
 if __name__ == "__main__":
