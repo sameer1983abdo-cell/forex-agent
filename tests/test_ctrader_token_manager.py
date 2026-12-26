@@ -38,6 +38,29 @@ class RefreshDecisionTests(unittest.TestCase):
             self.assertEqual(manager.refresh_if_needed(env, now=1000), "new-access")
             refresh.assert_called_once()
 
+    def test_refreshes_when_access_token_is_missing_even_if_expiry_is_future(self):
+        env = {
+            "CTRADER_REFRESH_TOKEN": "old-refresh",
+            "CTRADER_TOKEN_EXPIRES_AT": "9999",
+            "CTRADER_CLIENT_ID": "client-id",
+            "CTRADER_CLIENT_SECRET": "client-secret",
+            "GH_SECRETS_TOKEN": "github-token",
+            "GITHUB_REPOSITORY": "owner/repo",
+        }
+        with patch.object(
+            manager, "refresh_and_store_tokens", return_value=("new-access", 99999)
+        ) as refresh:
+            self.assertEqual(manager.refresh_if_needed(env, now=1000), "new-access")
+            refresh.assert_called_once()
+
+    def test_requires_refresh_token_even_when_access_token_exists(self):
+        env = {
+            "CTRADER_ACCESS_TOKEN": "old-access",
+            "CTRADER_TOKEN_EXPIRES_AT": "9999",
+        }
+        with self.assertRaisesRegex(manager.TokenRefreshError, "CTRADER_REFRESH_TOKEN"):
+            manager.refresh_if_needed(env, now=1000)
+
 
 class TokenRotationTests(unittest.TestCase):
     def _mock_refresh_response(self):
