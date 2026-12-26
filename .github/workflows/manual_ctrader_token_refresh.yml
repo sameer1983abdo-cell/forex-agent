@@ -1,0 +1,63 @@
+name: Manual cTrader Token Refresh (No Trading)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Share the executor's lock so this one-time token rotation cannot overlap a trade run.
+concurrency:
+  group: forex-agent-ctrader-execution
+  cancel-in-progress: false
+
+jobs:
+  refresh-token:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout isolated token manager
+        uses: actions/checkout@v4
+        with:
+          ref: auth/ctrader-token-refresh-isolated
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install token encryption dependency
+        run: python -m pip install --disable-pip-version-check PyNaCl
+
+      - name: Rotate cTrader tokens and save GitHub secrets
+        env:
+          CTRADER_CLIENT_ID: ${{ secrets.CTRADER_CLIENT_ID }}
+          CTRADER_CLIENT_SECRET: ${{ secrets.CTRADER_CLIENT_SECRET }}
+          CTRADER_REFRESH_TOKEN: ${{ secrets.CTRADER_REFRESH_TOKEN }}
+          GH_SECRETS_TOKEN: ${{ secrets.GH_SECRETS_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          python - <<'PY'
+          import os
+          from ctrader_token_manager import refresh_and_store_tokens
+
+          required = (
+              "CTRADER_CLIENT_ID",
+              "CTRADER_CLIENT_SECRET",
+              "CTRADER_REFRESH_TOKEN",
+              "GH_SECRETS_TOKEN",
+              "GITHUB_REPOSITORY",
+          )
+          missing = [name for name in required if not os.environ.get(name, "").strip()]
+          if missing:
+              raise SystemExit("Missing required GitHub Actions secrets/configuration: " + ", ".join(missing))
+
+          refresh_and_store_tokens(
+              client_id=os.environ["CTRADER_CLIENT_ID"].strip(),
+              client_secret=os.environ["CTRADER_CLIENT_SECRET"].strip(),
+              refresh_token=os.environ["CTRADER_REFRESH_TOKEN"].strip(),
+              github_token=os.environ["GH_SECRETS_TOKEN"].strip(),
+              repository=os.environ["GITHUB_REPOSITORY"].strip(),
+          )
+          print("cTrader tokens were refreshed and stored. No scanner or trade executor was run.")
+          PY
