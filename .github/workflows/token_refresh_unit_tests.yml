@@ -1,0 +1,29 @@
+name: Token Refresh Unit Tests
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: token-refresh-unit-tests
+  cancel-in-progress: false
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout token refresh branch
+        uses: actions/checkout@v4
+        with:
+          ref: auth/ctrader-token-refresh
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Run isolated unit tests
+        run: python -m unittest discover -s tests -p "test_*.py" -v
