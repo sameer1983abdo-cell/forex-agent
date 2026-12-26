@@ -166,14 +166,16 @@ def refresh_if_needed(env: dict[str, str] | None = None, now: int | None = None)
     access_token = values.get("CTRADER_ACCESS_TOKEN", "").strip()
     refresh_token = values.get("CTRADER_REFRESH_TOKEN", "").strip()
     expires_raw = values.get("CTRADER_TOKEN_EXPIRES_AT", "").strip()
-    if not access_token or not refresh_token:
-        raise TokenRefreshError("CTRADER_ACCESS_TOKEN or CTRADER_REFRESH_TOKEN is missing.")
+    if not refresh_token:
+        raise TokenRefreshError("CTRADER_REFRESH_TOKEN is missing.")
     current_time = int(time.time()) if now is None else int(now)
     try:
         expires_at = int(expires_raw)
     except (TypeError, ValueError):
         expires_at = 0
-    if expires_at > current_time + REFRESH_SKEW_SECONDS:
+    # A future expiry is useful only when the corresponding access token exists.
+    # If it is missing, force refresh instead of returning an unusable credential.
+    if access_token and expires_at > current_time + REFRESH_SKEW_SECONDS:
         return access_token
 
     required = ("CTRADER_CLIENT_ID", "CTRADER_CLIENT_SECRET", "GH_SECRETS_TOKEN")
