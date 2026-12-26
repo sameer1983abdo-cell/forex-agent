@@ -1,0 +1,121 @@
+name: Manual cTrader Authentication Check (No Trading)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Share the execution lock so this check cannot overlap the trade executor.
+concurrency:
+  group: forex-agent-ctrader-execution
+  cancel-in-progress: false
+
+jobs:
+  authenticate-demo-account:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install cTrader Open API client
+        run: python -m pip install --disable-pip-version-check ctrader-open-api
+
+      - name: Authenticate application and demo account (read-only)
+        env:
+          CTRADER_CLIENT_ID: ${{ secrets.CTRADER_CLIENT_ID }}
+          CTRADER_CLIENT_SECRET: ${{ secrets.CTRADER_CLIENT_SECRET }}
+          CTRADER_ACCESS_TOKEN: ${{ secrets.CTRADER_ACCESS_TOKEN }}
+          CTRADER_ACCOUNT_ID: ${{ secrets.CTRADER_ACCOUNT_ID }}
+        run: |
+          python - <<'PY'
+          import os
+          from twisted.internet import reactor
+          from ctrader_open_api import Client, EndPoints, Protobuf
+          from ctrader_open_api.messages.OpenApiMessages_pb2 import (
+              ProtoOAAccountAuthReq,
+              ProtoOAAccountAuthRes,
+              ProtoOAApplicationAuthReq,
+              ProtoOAApplicationAuthRes,
+              ProtoOAErrorRes,
+          )
+          from ctrader_open_api.tcpProtocol import TcpProtocol
+
+          required = (
+              "CTRADER_CLIENT_ID",
+              "CTRADER_CLIENT_SECRET",
+              "CTRADER_ACCESS_TOKEN",
+              "CTRADER_ACCOUNT_ID",
+          )
+          missing = [key for key in required if not os.environ.get(key, "").strip()]
+          if missing:
+              raise SystemExit("Missing required GitHub Actions secrets: " + ", ".join(missing))
+
+          account_id = int(os.environ["CTRADER_ACCOUNT_ID"].strip())
+          state = {"finished": False, "success": False}
+          client = Client(EndPoints.PROTOBUF_DEMO_HOST, EndPoints.PROTOBUF_PORT, TcpProtocol)
+
+          def finish(success, message):
+              if state["finished"]:
+                  return
+              state["finished"] = True
+              state["success"] = success
+              print(message)
+              try:
+                  client.stopService()
+              except Exception:
+                  pass
+              if reactor.running:
+                  reactor.callLater(0.2, reactor.stop)
+
+          def on_connected(_client):
+              print("Connected to cTrader DEMO endpoint; authenticating application.")
+              req = ProtoOAApplicationAuthReq()
+              req.clientId = os.environ["CTRADER_CLIENT_ID"].strip()
+              req.clientSecret = os.environ["CTRADER_CLIENT_SECRET"].strip()
+              client.send(req)
+
+          def on_disconnected(_client, reason):
+              if not state["finished"]:
+                  finish(False, "cTrader disconnected before authentication completed.")
+
+          def on_message(_client, message):
+              payload_type = message.payloadType
+              if payload_type == ProtoOAErrorRes().payloadType:
+                  error = Protobuf.extract(message)
+                  code = getattr(error, "errorCode", "UNKNOWN")
+                  # Do not print server descriptions because they may contain sensitive details.
+                  finish(False, "cTrader returned an authentication/API error: " + str(code))
+                  return
+
+              if payload_type == ProtoOAApplicationAuthRes().payloadType:
+                  print("Application authentication succeeded; authenticating the selected account.")
+                  req = ProtoOAAccountAuthReq()
+                  req.ctidTraderAccountId = account_id
+                  req.accessToken = os.environ["CTRADER_ACCESS_TOKEN"].strip()
+                  client.send(req)
+                  return
+
+              if payload_type == ProtoOAAccountAuthRes().payloadType:
+                  response = Protobuf.extract(message)
+                  if bool(getattr(response, "isLive", False)):
+                      finish(False, "Safety stop: the selected account is LIVE, not DEMO.")
+                      return
+                  finish(True, "SUCCESS: cTrader application and DEMO account " + str(account_id) + " authenticated. No trading requests were sent.")
+          
+          def on_timeout():
+              finish(False, "Timed out waiting for cTrader authentication response.")
+
+          client.setConnectedCallback(on_connected)
+          client.setDisconnectedCallback(on_disconnected)
+          client.setMessageReceivedCallback(on_message)
+          reactor.callLater(90, on_timeout)
+          client.startService()
+          reactor.run()
+
+          if not state["success"]:
+              raise SystemExit("cTrader authentication check failed.")
+          PY
