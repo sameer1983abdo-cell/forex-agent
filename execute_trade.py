@@ -34,6 +34,8 @@ from ctrader_open_api.messages.OpenApiModelMessages_pb2 import (
 from ctrader_open_api.tcpProtocol import TcpProtocol
 from twisted.internet import reactor, task
 
+from ctrader_token_manager import TokenRefreshError, refresh_if_needed
+
 SIGNAL_FILE = os.getenv("SIGNAL_FILE", "signal.json")
 SIGNAL_URL = os.getenv(
     "SIGNAL_URL",
@@ -777,11 +779,14 @@ def main() -> None:
 
     client_id = os.getenv("CTRADER_CLIENT_ID", "").strip()
     client_secret = os.getenv("CTRADER_CLIENT_SECRET", "").strip()
+    # May be empty; refresh_if_needed can obtain a replacement from the refresh token.
     access_token = os.getenv("CTRADER_ACCESS_TOKEN", "").strip()
     account_id_raw = os.getenv("CTRADER_ACCOUNT_ID", "").strip()
 
-    if not (client_id and client_secret and access_token and account_id_raw):
-        print("تعذّر التنفيذ: أحد متغيرات cTrader المطلوبة غير مضبوط.")
+    # Access tokens may be absent or expired; refresh_if_needed handles that
+    # using the refresh token before any cTrader session is started.
+    if not (client_id and client_secret and account_id_raw):
+        print("تعذّر التنفيذ: أحد متغيرات cTrader الأساسية غير مضبوط.")
         return
 
     try:
@@ -796,6 +801,13 @@ def main() -> None:
         "access_token": access_token,
         "account_id": account_id,
     }
+
+    try:
+        creds["access_token"] = refresh_if_needed()
+        print("تم التحقق من صلاحية رمز cTrader وتجديده عند الحاجة.")
+    except TokenRefreshError as exc:
+        print(f"تعذّر تأمين مصادقة cTrader؛ تم إيقاف المنفّذ دون إرسال أوامر: {exc}")
+        return
 
     active_sig = extract_active_signal_payload(raw_data) if raw_data else None
     if active_sig is None:
