@@ -83,6 +83,14 @@ def refresh_and_store_tokens(
     github_token: str, repository: str,
 ) -> tuple[str, int]:
     """Rotate cTrader tokens, persisting the refresh token before the access token."""
+    # Preflight GitHub access and secret encryption before rotating cTrader tokens.
+    key_data = _github_json("GET", f"{GITHUB_API}/repos/{repository}/actions/secrets/public-key", github_token)
+    key_id = key_data.get("key_id")
+    public_key = key_data.get("key")
+    if not key_id or not public_key:
+        raise TokenRefreshError("GitHub did not return the repository secrets public key.")
+    _encrypt_secret(public_key, "preflight-check")
+
     query = urllib.parse.urlencode({
         "grant_type": "refresh_token",
         "refresh_token": refresh_token,
@@ -105,12 +113,6 @@ def refresh_and_store_tokens(
         raise TokenRefreshError("cTrader returned an invalid token lifetime.") from None
     if expires_in <= 0:
         raise TokenRefreshError("cTrader returned a non-positive token lifetime.")
-
-    key_data = _github_json("GET", f"{GITHUB_API}/repos/{repository}/actions/secrets/public-key", github_token)
-    key_id = key_data.get("key_id")
-    public_key = key_data.get("key")
-    if not key_id or not public_key:
-        raise TokenRefreshError("GitHub did not return the repository secrets public key.")
 
     # Refresh tokens rotate and the previous one is invalidated. Persist the new
     # refresh token first so a later access-token/expiry write can be retried safely.
