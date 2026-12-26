@@ -9,6 +9,11 @@ on:
 permissions:
   contents: write
 
+# Prevent overlapping runs from consuming the same single-use cTrader refresh token.
+concurrency:
+  group: forex-agent-ctrader-execution
+  cancel-in-progress: false
+
 jobs:
   run-scanner:
     runs-on: ubuntu-latest
@@ -34,6 +39,9 @@ jobs:
           CTRADER_CLIENT_ID: ${{ secrets.CTRADER_CLIENT_ID }}
           CTRADER_CLIENT_SECRET: ${{ secrets.CTRADER_CLIENT_SECRET }}
           CTRADER_ACCESS_TOKEN: ${{ secrets.CTRADER_ACCESS_TOKEN }}
+          CTRADER_REFRESH_TOKEN: ${{ secrets.CTRADER_REFRESH_TOKEN }}
+          CTRADER_TOKEN_EXPIRES_AT: ${{ secrets.CTRADER_TOKEN_EXPIRES_AT }}
+          GH_SECRETS_TOKEN: ${{ secrets.GH_SECRETS_TOKEN }}
           CTRADER_ACCOUNT_ID: ${{ secrets.CTRADER_ACCOUNT_ID }}
         run: python execute_trade.py
 
