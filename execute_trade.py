@@ -779,11 +779,12 @@ def main() -> None:
 
     client_id = os.getenv("CTRADER_CLIENT_ID", "").strip()
     client_secret = os.getenv("CTRADER_CLIENT_SECRET", "").strip()
-    access_token = os.getenv("CTRADER_ACCESS_TOKEN", "").strip()
     account_id_raw = os.getenv("CTRADER_ACCOUNT_ID", "").strip()
 
-    if not (client_id and client_secret and access_token and account_id_raw):
-        print("تعذّر التنفيذ: أحد متغيرات cTrader المطلوبة غير مضبوط.")
+    # Access tokens may be absent or expired; refresh_if_needed handles that
+    # using the refresh token before any cTrader session is started.
+    if not (client_id and client_secret and account_id_raw):
+        print("تعذّر التنفيذ: أحد متغيرات cTrader الأساسية غير مضبوط.")
         return
 
     try:
