@@ -34,6 +34,8 @@ from ctrader_open_api.messages.OpenApiModelMessages_pb2 import (
 from ctrader_open_api.tcpProtocol import TcpProtocol
 from twisted.internet import reactor, task
 
+from ctrader_token_manager import TokenRefreshError, refresh_if_needed
+
 SIGNAL_FILE = os.getenv("SIGNAL_FILE", "signal.json")
 SIGNAL_URL = os.getenv(
     "SIGNAL_URL",
@@ -796,6 +798,13 @@ def main() -> None:
         "access_token": access_token,
         "account_id": account_id,
     }
+
+    try:
+        creds["access_token"] = refresh_if_needed()
+        print("تم التحقق من صلاحية رمز cTrader وتجديده عند الحاجة.")
+    except TokenRefreshError as exc:
+        print(f"تعذّر تأمين مصادقة cTrader؛ تم إيقاف المنفّذ دون إرسال أوامر: {exc}")
+        return
 
     active_sig = extract_active_signal_payload(raw_data) if raw_data else None
     if active_sig is None:
