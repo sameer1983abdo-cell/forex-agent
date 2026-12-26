@@ -56,7 +56,8 @@ jobs:
 
           account_id = int(os.environ["CTRADER_ACCOUNT_ID"].strip())
           state = {"finished": False, "success": False}
-          client = Client(EndPoints.PROTOBUF_DEMO_HOST, EndPoints.PROTOBUF_PORT, TcpProtocol)
+          port = next((int(getattr(EndPoints, name)) for name in ("PROTOBUF_PORT", "PROTOBUF_DEMO_PORT", "PROTOBUF_LIVE_PORT") if getattr(EndPoints, name, None) is not None), 5035)
+          client = Client(EndPoints.PROTOBUF_DEMO_HOST, port, TcpProtocol)
 
           def finish(success, message):
               if state["finished"]:
