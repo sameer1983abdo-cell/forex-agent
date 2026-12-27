@@ -766,7 +766,8 @@ def analyze_walk_forward(candles: list[dict], events: list[dict], asset: str) ->
         "test_blocks_are_chronological_and_unseen_during_selection": True,
         "extension_filter_applied": extension_limit is not None,
         "extension_threshold_pct": extension_limit,
-        "costs_modeled": "synthetic_flat_round_trip_sensitivity_only",
+        "costs_modeled": False,
+        "cost_sensitivity_modeled": True,
         "cost_sensitivity_assumptions": {
             "round_trip_cost_bps_of_notional": list(COST_SCENARIOS_BPS),
             "deduction": "Subtract cost_bps / 100 from each trade's gross percentage return; 1 bp = 0.01%.",
