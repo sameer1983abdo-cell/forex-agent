@@ -298,6 +298,7 @@ class IndicatorTests(unittest.TestCase):
         self.assertEqual(first["test_start_index"], 501)
         self.assertEqual(result["folds"][-1]["test_end_exclusive"], 1003)
         self.assertEqual(result["fold_count"], 5)
+        self.assertEqual(first["sides"]["BUY"]["training_candidate_count"], 25)
         self.assertTrue(all(
             event["index"] < first["training_end_exclusive"]
             for event in events if event["index"] < 500
@@ -305,16 +306,6 @@ class IndicatorTests(unittest.TestCase):
         self.assertGreater(
             result["aggregate_out_of_sample"]["BUY"]["out_of_sample_observations"], 0
         )
-        # With a 48-bar horizon and next-open entry, no training event may finish
-        # beyond the training boundary, and no test event may finish beyond its fold.
-        self.assertTrue(all(
-            event["index"] <= first["training_end_exclusive"] - 50
-            for event in events if event["index"] < first["training_end_exclusive"]
-            and event in [
-                e for e in events
-                if 200 <= e["index"] <= first["training_end_exclusive"] - 50
-            ]
-        ))
         self.assertFalse(result["costs_modeled"])
 
     def test_walk_forward_applies_crypto_extension_filter(self):
