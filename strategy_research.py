@@ -168,9 +168,9 @@ def _summarize_return(values: list[float]) -> dict:
     }
 
 
-def _non_overlapping_next_open(candles: list[dict], selected: list[dict], horizon: int) -> list[float]:
-    """Enter at the next bar open; keep trades non-overlapping for this horizon."""
-    returns = []
+def _non_overlapping_next_open(candles: list[dict], selected: list[dict], horizon: int) -> list[dict]:
+    """Enter next bar open, keep trades non-overlapping, and expose elapsed-time gaps."""
+    trades = []
     last_exit_index = -1
     for event in selected:
         entry_index = event["index"] + 1
@@ -184,9 +184,20 @@ def _non_overlapping_next_open(candles: list[dict], selected: list[dict], horizo
         value = (exit_price - entry_price) / entry_price * 100.0
         if event["side"] == "SELL":
             value *= -1
-        returns.append(value)
+        segment = candles[event["index"]:exit_index + 1]
+        gaps = [
+            (int(right["ts"]) - int(left["ts"])) / INTERVAL_SECONDS
+            for left, right in zip(segment, segment[1:])
+        ]
+        elapsed_hours = (candles[exit_index]["ts"] - candles[entry_index]["ts"]) / INTERVAL_SECONDS
+        trades.append({
+            "return_pct": value,
+            "elapsed_hours": elapsed_hours,
+            "largest_gap_hours": max(gaps) if gaps else 0.0,
+            "continuous": all(gap <= 1.5 for gap in gaps),
+        })
         last_exit_index = exit_index
-    return returns
+    return trades
 
 
 def summarize_events(candles: list[dict], events: list[dict]) -> dict:
@@ -216,10 +227,24 @@ def summarize_events(candles: list[dict], events: list[dict]) -> dict:
                 if event["side"] == "SELL":
                     signed_return_pct *= -1
                 returns.append(signed_return_pct)
-            next_open_returns = _non_overlapping_next_open(candles, selected, horizon)
+            next_open_trades = _non_overlapping_next_open(candles, selected, horizon)
+            next_open_returns = [trade["return_pct"] for trade in next_open_trades]
+            continuous_returns = [
+                trade["return_pct"] for trade in next_open_trades if trade["continuous"]
+            ]
+            elapsed = [trade["elapsed_hours"] for trade in next_open_trades]
+            largest_gaps = [trade["largest_gap_hours"] for trade in next_open_trades]
             horizons[str(horizon)] = {
                 "overlapping_close_to_close": _summarize_return(returns),
                 "non_overlapping_next_open_to_close": _summarize_return(next_open_returns),
+                "non_overlapping_continuous_only_max_gap_1_5h": _summarize_return(continuous_returns),
+                "elapsed_time_diagnostics": {
+                    "trades_with_elapsed_time": len(elapsed),
+                    "mean_elapsed_hours": round(sum(elapsed) / len(elapsed), 3) if elapsed else None,
+                    "max_elapsed_hours": round(max(elapsed), 3) if elapsed else None,
+                    "trades_crossing_gap_over_1_5h": sum(gap > 1.5 for gap in largest_gaps),
+                    "largest_observed_gap_hours": round(max(largest_gaps), 3) if largest_gaps else None,
+                },
             }
         summaries[name] = {
             "signals": len(selected),
@@ -251,6 +276,7 @@ def research_asset(asset: str, ticker: str) -> dict:
             "unfinished_bars_excluded": True,
             "sma200_fallback": False,
             "forward_horizons_bars": list(HORIZONS),
+            "gap_sensitive_method": "Each non-overlapping trade reports elapsed clock hours; continuous-only subset excludes any timestamp interval over 1.5 hours. This is a strict diagnostic subset and may exclude normal market closures, not just bad data.",
             "spread_commission_slippage_modeled": False,
             "stop_loss_take_profit_modeled": False,
         },
