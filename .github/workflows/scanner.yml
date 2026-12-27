@@ -41,6 +41,7 @@ jobs:
           CTRADER_ACCESS_TOKEN: ${{ secrets.CTRADER_ACCESS_TOKEN }}
           CTRADER_REFRESH_TOKEN: ${{ secrets.CTRADER_REFRESH_TOKEN }}
           CTRADER_TOKEN_EXPIRES_AT: ${{ secrets.CTRADER_TOKEN_EXPIRES_AT }}
+          CTRADER_TOKEN_REFRESH_IN_PROGRESS: ${{ secrets.CTRADER_TOKEN_REFRESH_IN_PROGRESS }}
           GH_SECRETS_TOKEN: ${{ secrets.GH_SECRETS_TOKEN }}
           CTRADER_ACCOUNT_ID: ${{ secrets.CTRADER_ACCOUNT_ID }}
         run: python execute_trade.py
