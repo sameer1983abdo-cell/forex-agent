@@ -32,7 +32,7 @@ class IndicatorTests(unittest.TestCase):
         }
         result = summarize_events(candles, [event])
         self.assertEqual(
-            result["cross_only"]["forward_returns"]["6"]["mean_forward_return_pct"],
+            result["cross_only"]["forward_returns"]["6"]["overlapping_close_to_close"]["mean_forward_return_pct"],
             6.0,
         )
 
