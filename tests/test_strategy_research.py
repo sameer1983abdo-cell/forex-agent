@@ -142,6 +142,21 @@ class IndicatorTests(unittest.TestCase):
         self.assertEqual(holdout["holdout_signal_count"], 1)
         self.assertEqual(holdout["observations"], 1)
 
+    def test_gap_open_below_break_even_stop_fills_at_open_after_half_tp(self):
+        candles = [
+            {"ts": i * 3600, "open": 100.0, "high": 100.0,
+             "low": 100.0, "close": 100.0}
+            for i in range(4)
+        ]
+        candles[1].update({"high": 103.0, "low": 101.0, "close": 102.5})
+        candles[2].update({"open": 100.2, "high": 101.0, "low": 100.1, "close": 100.4})
+        result = simulate_risk_management(
+            candles, [{"index": 0, "side": "BUY"}],
+            {"sl": 2.0, "tp": 4.0, "be_buffer": 0.5}, 2
+        )
+        self.assertEqual(result["exit_reasons"], {"BE_AFTER_HALF_TP": 1})
+        self.assertAlmostEqual(result["mean_forward_return_pct"], 1.05)
+
     def test_filter_variants_are_separated(self):
         candles = [
             {"ts": index * 3600, "close": 100.0 + index,
