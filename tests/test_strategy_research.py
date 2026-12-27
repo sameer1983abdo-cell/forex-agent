@@ -1,6 +1,6 @@
 import unittest
 
-from strategy_research import audit_candles, build_events, rsi_series, sma_series, simulate_executor_behavior, simulate_risk_management, summarize_events, analyze_direction_and_rsi
+from strategy_research import audit_candles, build_events, rsi_series, sma_series, simulate_executor_behavior, simulate_risk_management, summarize_events, analyze_direction_and_rsi, analyze_walk_forward
 
 
 class IndicatorTests(unittest.TestCase):
@@ -275,6 +275,50 @@ class IndicatorTests(unittest.TestCase):
         result = summarize_events(candles, events)
         self.assertEqual(result["cross_only"]["signals"], 2)
         self.assertEqual(result["current_filters_strict_sma200"]["signals"], 1)
+
+
+    def test_walk_forward_uses_expanding_training_and_unseen_test_blocks(self):
+        candles = [
+            {"ts": i * 3600, "open": 100.0, "high": 101.0,
+             "low": 99.0, "close": 100.0}
+            for i in range(1000)
+        ]
+        events = []
+        for index in range(210, 990, 10):
+            events.append({
+                "index": index, "side": "BUY", "price": 100.0,
+                "rsi21": 50.0, "trend_pass": True,
+                "move_from_base_pct": 0.1, "counter_stretch": False,
+            })
+        result = analyze_walk_forward(candles, events, "EURUSD")
+        self.assertEqual(result["fold_count"], 5)
+        self.assertTrue(result["test_blocks_are_chronological_and_unseen_during_selection"])
+        first = result["folds"][0]
+        self.assertEqual(first["training_end_exclusive"], 500)
+        self.assertEqual(first["test_start_index"], 500)
+        self.assertTrue(all(
+            event["index"] < first["training_end_exclusive"]
+            for event in events if event["index"] < 500
+        ))
+        self.assertGreater(
+            result["aggregate_out_of_sample"]["BUY"]["out_of_sample_observations"], 0
+        )
+        self.assertFalse(result["costs_modeled"])
+
+    def test_walk_forward_applies_crypto_extension_filter(self):
+        candles = [
+            {"ts": i * 3600, "open": 100.0, "high": 101.0,
+             "low": 99.0, "close": 100.0}
+            for i in range(1000)
+        ]
+        events = [{
+            "index": 600, "side": "BUY", "price": 100.0,
+            "rsi21": 60.0, "trend_pass": True,
+            "move_from_base_pct": 3.0, "counter_stretch": False,
+        }]
+        result = analyze_walk_forward(candles, events, "BTCUSD")
+        self.assertTrue(result["extension_filter_applied"])
+        self.assertEqual(result["folds"][1]["sides"]["BUY"]["test_candidate_count"], 0)
 
 
 if __name__ == "__main__":
