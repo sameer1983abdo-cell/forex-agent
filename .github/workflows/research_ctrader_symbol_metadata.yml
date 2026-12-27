@@ -137,6 +137,7 @@ jobs:
                       finish(False, "No matching symbols found in this DEMO account's symbol list.")
                       return
                   state["symbols"] = candidates
+                  state["symbol_names"] = {int(item.symbolId): str(item.symbolName) for item in candidates}
                   req = ProtoOASymbolByIdReq()
                   req.ctidTraderAccountId = account_id
                   for symbol in candidates:
@@ -149,7 +150,7 @@ jobs:
                   rows = []
                   allowed = ("symbolId", "symbolName", "pipPosition", "digits", "lotSize", "minVolume", "stepVolume", "maxVolume")
                   for symbol in getattr(response, "symbol", []):
-                      row = {}
+                      row = {"symbolName": state["symbol_names"].get(int(getattr(symbol, "symbolId", 0)), "UNKNOWN")}
                       for field in allowed:
                           if hasattr(symbol, field):
                               value = getattr(symbol, field)
