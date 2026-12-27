@@ -22,6 +22,15 @@ ASSETS = {
     "BTCUSD": "BTC-USD",
 }
 HORIZONS = (6, 12, 24, 48)
+# Approximate price distances reconstructed from execute_trade.py's current
+# conversion rules and scanner RISK_CONFIG. Broker symbol metadata may differ.
+RISK_DISTANCES = {
+    "EURUSD": {"sl": 0.0030, "tp": 0.0060, "be_buffer": 0.0003},
+    "GBPUSD": {"sl": 0.0035, "tp": 0.0070, "be_buffer": 0.0004},
+    "GBPJPY": {"sl": 0.50, "tp": 1.00, "be_buffer": 0.06},
+    "XAUUSD": {"sl": 0.80, "tp": 1.60, "be_buffer": 0.08},
+    "BTCUSD": {"sl": 250.0, "tp": 500.0, "be_buffer": 25.0},
+}
 INTERVAL_SECONDS = 3600
 PERIOD = "730d"
 
@@ -200,7 +209,95 @@ def _non_overlapping_next_open(candles: list[dict], selected: list[dict], horizo
     return trades
 
 
-def summarize_events(candles: list[dict], events: list[dict]) -> dict:
+def simulate_risk_management(
+    candles: list[dict], selected: list[dict], risk: dict, horizon: int = 48
+) -> dict:
+    """Conservative OHLC simulation: SL wins same-bar ambiguity; half-TP moves SL."""
+    outcomes = []
+    last_exit_index = -1
+    sl_dist, tp_dist, buffer = risk["sl"], risk["tp"], risk["be_buffer"]
+    for event in selected:
+        entry_index = event["index"] + 1
+        if entry_index <= last_exit_index or entry_index >= len(candles):
+            continue
+        entry = candles[entry_index]["open"]
+        if entry <= 0:
+            continue
+        side = event["side"]
+        sign = 1.0 if side == "BUY" else -1.0
+        stop = entry - sign * sl_dist
+        target = entry + sign * tp_dist
+        half_target = entry + sign * (tp_dist * 0.5)
+        be_stop = entry + sign * buffer
+        protected = False
+        exit_price = None
+        exit_reason = None
+        exit_index = min(entry_index + horizon, len(candles) - 1)
+
+        for index in range(entry_index, exit_index + 1):
+            bar = candles[index]
+            opn, high, low = bar["open"], bar["high"], bar["low"]
+            # Gap-through fills are modeled at the worse opening price.
+            stop_hit_at_open = (opn <= stop if side == "BUY" else opn >= stop)
+            target_hit_at_open = (opn >= target if side == "BUY" else opn <= target)
+            if stop_hit_at_open:
+                exit_price, exit_reason = opn, "SL"
+                exit_index = index
+                break
+            if target_hit_at_open:
+                exit_price, exit_reason = opn, "TP"
+                exit_index = index
+                break
+
+            original_stop_hit = (low <= stop if side == "BUY" else high >= stop)
+            if original_stop_hit:
+                exit_price, exit_reason = stop, "SL"
+                exit_index = index
+                break
+
+            half_hit = (high >= half_target if side == "BUY" else low <= half_target)
+            if half_hit and not protected:
+                protected = True
+
+            if protected:
+                be_stop_hit = (low <= be_stop if side == "BUY" else high >= be_stop)
+                if be_stop_hit:
+                    exit_price, exit_reason = be_stop, "BE_AFTER_HALF_TP"
+                    exit_index = index
+                    break
+
+            target_hit = (high >= target if side == "BUY" else low <= target)
+            if target_hit:
+                exit_price, exit_reason = target, "TP"
+                exit_index = index
+                break
+
+        if exit_price is None:
+            exit_price = candles[exit_index]["close"]
+            exit_reason = "TIME_EXIT"
+        signed_return = (exit_price - entry) * sign / entry * 100.0
+        outcomes.append({
+            "return_pct": signed_return,
+            "exit_reason": exit_reason,
+            "bars_held": exit_index - entry_index + 1,
+            "elapsed_hours": (candles[exit_index]["ts"] - candles[entry_index]["ts"]) / INTERVAL_SECONDS,
+        })
+        last_exit_index = exit_index
+
+    returns = [item["return_pct"] for item in outcomes]
+    reasons = {}
+    for item in outcomes:
+        reasons[item["exit_reason"]] = reasons.get(item["exit_reason"], 0) + 1
+    return {
+        **_summarize_return(returns),
+        "exit_reasons": reasons,
+        "mean_bars_held": round(sum(item["bars_held"] for item in outcomes) / len(outcomes), 3) if outcomes else None,
+        "mean_elapsed_hours": round(sum(item["elapsed_hours"] for item in outcomes) / len(outcomes), 3) if outcomes else None,
+        "assumptions": "Full position modeled; no partial close at half TP. Half TP only moves SL to entry plus/minus buffer. If SL and TP are both touched in one bar, SL is assumed first. Gap-through exits fill at bar open. No spread, commission, slippage, financing, or broker constraints.",
+    }
+
+
+def summarize_events(candles: list[dict], events: list[dict], asset: str | None = None) -> dict:
     """Compare overlapping close-based observations and non-overlapping next-open observations."""
     variants = {
         "cross_only": lambda event: True,
@@ -249,6 +346,10 @@ def summarize_events(candles: list[dict], events: list[dict]) -> dict:
         summaries[name] = {
             "signals": len(selected),
             "forward_returns": horizons,
+            "risk_management_simulation_48_bars": (
+                simulate_risk_management(candles, selected, RISK_DISTANCES[asset], 48)
+                if asset in RISK_DISTANCES else None
+            ),
         }
     return summaries
 
@@ -270,7 +371,7 @@ def research_asset(asset: str, ticker: str) -> dict:
         ),
         "sma200_available": len(candles) >= 200,
         "data_quality": audit_candles(candles),
-        "event_study": summarize_events(candles, events),
+        "event_study": summarize_events(candles, events, asset=asset),
         "methodology": {
             "bar_interval": "1h",
             "unfinished_bars_excluded": True,
@@ -278,7 +379,8 @@ def research_asset(asset: str, ticker: str) -> dict:
             "forward_horizons_bars": list(HORIZONS),
             "gap_sensitive_method": "Each non-overlapping trade reports elapsed clock hours; continuous-only subset excludes any timestamp interval over 1.5 hours. This is a strict diagnostic subset and may exclude normal market closures, not just bad data.",
             "spread_commission_slippage_modeled": False,
-            "stop_loss_take_profit_modeled": False,
+            "stop_loss_take_profit_modeled": True,
+            "risk_management_simulation": "Approximate full-position OHLC simulation using reconstructed price distances; not broker execution or partial-close accounting.",
         },
     }
 
