@@ -1,9 +1,18 @@
 import unittest
 
-from strategy_research import audit_candles, build_events, rsi_series, sma_series, simulate_executor_behavior, simulate_risk_management, summarize_events, analyze_direction_and_rsi, analyze_walk_forward
+from strategy_research import audit_candles, build_events, rsi_series, sma_series, simulate_executor_behavior, simulate_risk_management, summarize_events, analyze_direction_and_rsi, analyze_walk_forward, cost_sensitivity
 
 
 class IndicatorTests(unittest.TestCase):
+    def test_cost_sensitivity_deducts_round_trip_basis_points(self):
+        result = cost_sensitivity(0.05, 12)
+        self.assertEqual(result["break_even_round_trip_cost_bps"], 5.0)
+        self.assertEqual(
+            [item["mean_net_return_pct"] for item in result["scenarios"]],
+            [0.05, 0.04, 0.03, 0.0, -0.05],
+        )
+        self.assertTrue(all(item["observations"] == 12 for item in result["scenarios"]))
+
     def test_sma_series_requires_full_window(self):
         self.assertEqual(sma_series([1, 2, 3, 4], 3), [None, None, 2.0, 3.0])
 
