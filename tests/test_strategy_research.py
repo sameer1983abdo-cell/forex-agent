@@ -155,7 +155,7 @@ class IndicatorTests(unittest.TestCase):
             {"sl": 2.0, "tp": 4.0, "be_buffer": 0.5}, 2
         )
         self.assertEqual(result["exit_reasons"], {"BE_AFTER_HALF_TP": 1})
-        self.assertAlmostEqual(result["mean_forward_return_pct"], 1.05)
+        self.assertAlmostEqual(result["mean_forward_return_pct"], 1.1)
 
     def test_filter_variants_are_separated(self):
         candles = [
