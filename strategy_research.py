@@ -31,6 +31,8 @@ RISK_DISTANCES = {
     "XAUUSD": {"sl": 0.80, "tp": 1.60, "be_buffer": 0.08},
     "BTCUSD": {"sl": 250.0, "tp": 500.0, "be_buffer": 25.0},
 }
+# Mirror the current scanner's extension thresholds (XAUUSD/BTCUSD only).
+EXTENSION_THRESHOLDS_PCT = {"XAUUSD": 1.5, "BTCUSD": 2.5}
 INTERVAL_SECONDS = 3600
 PERIOD = "730d"
 
@@ -139,6 +141,18 @@ def build_events(candles: list[dict]) -> list[dict]:
             closes[index] >= trend[index] * 0.992
             if bullish else closes[index] <= trend[index] * 1.008
         )
+        lookback_min = min(candle["low"] for candle in candles[index - 4:index + 1])
+        lookback_max = max(candle["high"] for candle in candles[index - 4:index + 1])
+        move_from_base_pct = (
+            abs(closes[index] - closes[index - 3]) / max(closes[index - 3], 1e-9) * 100.0
+        )
+        counter_stretch = (
+            side == "BUY" and closes[index] < closes[index - 1]
+            and closes[index] <= lookback_min
+        ) or (
+            side == "SELL" and closes[index] > closes[index - 1]
+            and closes[index] >= lookback_max
+        )
         events.append({
             "index": index,
             "timestamp": candles[index]["ts"],
@@ -148,6 +162,8 @@ def build_events(candles: list[dict]) -> list[dict]:
             "sma200": trend[index],
             "rsi_pass": rsi_pass,
             "trend_pass": trend_pass,
+            "move_from_base_pct": round(move_from_base_pct, 6),
+            "counter_stretch": counter_stretch,
         })
     return events
 
@@ -315,6 +331,15 @@ def simulate_risk_management(
 
 def summarize_events(candles: list[dict], events: list[dict], asset: str | None = None) -> dict:
     """Compare overlapping close-based observations and non-overlapping next-open observations."""
+    def extension_passes(event: dict) -> bool:
+        threshold = EXTENSION_THRESHOLDS_PCT.get(asset)
+        if threshold is None:
+            return True
+        return (
+            event.get("move_from_base_pct", 0.0) <= threshold
+            and not event.get("counter_stretch", False)
+        )
+
     variants = {
         "cross_only": lambda event: True,
         "cross_plus_rsi": lambda event: event["rsi_pass"],
@@ -322,9 +347,27 @@ def summarize_events(candles: list[dict], events: list[dict], asset: str | None 
         "current_filters_strict_sma200": lambda event: (
             event["rsi_pass"] and event["trend_pass"]
         ),
+        "cross_plus_extension": extension_passes,
+        "current_filters_with_extension": lambda event: (
+            event["rsi_pass"] and event["trend_pass"] and extension_passes(event)
+        ),
     }
     summaries = {}
     split_index = int(len(candles) * 0.70)
+    extension_candidates = [event for event in events if asset in EXTENSION_THRESHOLDS_PCT]
+    extension_blocked = [event for event in extension_candidates if not extension_passes(event)]
+    extension_oos = [event for event in extension_candidates if event["index"] >= split_index]
+    extension_blocked_oos = [event for event in extension_oos if not extension_passes(event)]
+    extension_diagnostics = {
+        "applied": asset in EXTENSION_THRESHOLDS_PCT,
+        "threshold_pct": EXTENSION_THRESHOLDS_PCT.get(asset),
+        "candidate_crossovers": len(extension_candidates),
+        "blocked_total": len(extension_blocked),
+        "passed_total": len(extension_candidates) - len(extension_blocked),
+        "holdout_candidate_crossovers": len(extension_oos),
+        "holdout_blocked": len(extension_blocked_oos),
+        "holdout_passed": len(extension_oos) - len(extension_blocked_oos),
+    }
     for name, accepts in variants.items():
         selected = [event for event in events if accepts(event)]
         out_of_sample = [
@@ -365,6 +408,7 @@ def summarize_events(candles: list[dict], events: list[dict], asset: str | None 
             }
         summaries[name] = {
             "signals": len(selected),
+            "extension_filter_diagnostics": extension_diagnostics if "extension" in name or name == "current_filters_with_extension" else None,
             "forward_returns": horizons,
             "risk_management_simulation_48_bars": (
                 simulate_risk_management(candles, selected, RISK_DISTANCES[asset], 48)
