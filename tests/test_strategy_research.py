@@ -107,7 +107,40 @@ class IndicatorTests(unittest.TestCase):
             candles, [event], {"sl": 2.0, "tp": 4.0, "be_buffer": 0.5}, 2
         )
         self.assertEqual(result["exit_reasons"], {"BE_AFTER_HALF_TP": 1})
-        self.assertAlmostEqual(result["mean_forward_return_pct"], 0.5)
+        self.assertAlmostEqual(result["mean_forward_return_pct"], 1.25)
+
+    def test_half_take_profit_realizes_half_and_remaining_position_reaches_target(self):
+        candles = [
+            {"ts": i * 3600, "open": 100.0, "high": 100.0,
+             "low": 100.0, "close": 100.0}
+            for i in range(4)
+        ]
+        candles[1].update({"high": 105.0, "low": 101.0, "close": 104.0})
+        event = {"index": 0, "side": "BUY"}
+        result = simulate_risk_management(
+            candles, [event], {"sl": 2.0, "tp": 4.0, "be_buffer": 0.5}, 2
+        )
+        self.assertEqual(result["exit_reasons"], {"TP": 1})
+        self.assertEqual(result["half_position_closed_count"], 1)
+        self.assertAlmostEqual(result["mean_forward_return_pct"], 3.0)
+
+    def test_holdout_metrics_use_only_signals_after_chronological_split(self):
+        candles = [
+            {"ts": index * 3600, "open": 100.0, "high": 101.0,
+             "low": 99.0, "close": 100.0}
+            for index in range(100)
+        ]
+        events = [
+            {"index": 10, "side": "BUY", "price": 100.0,
+             "rsi_pass": True, "trend_pass": True},
+            {"index": 75, "side": "BUY", "price": 100.0,
+             "rsi_pass": True, "trend_pass": True},
+        ]
+        result = summarize_events(candles, events, asset="EURUSD")
+        holdout = result["cross_only"]["out_of_sample_risk_management_48_bars"]
+        self.assertEqual(holdout["holdout_start_index"], 70)
+        self.assertEqual(holdout["holdout_signal_count"], 1)
+        self.assertEqual(holdout["observations"], 1)
 
     def test_filter_variants_are_separated(self):
         candles = [
