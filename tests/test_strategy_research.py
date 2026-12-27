@@ -131,7 +131,7 @@ class IndicatorTests(unittest.TestCase):
             for i in range(4)
         ]
         candles[1].update({"high": 103.0, "low": 101.0, "close": 102.5})
-        candles[2].update({"high": 102.0, "low": 100.4, "close": 101.0})
+        candles[2].update({"open": 100.6, "high": 102.0, "low": 100.4, "close": 101.0})
         result = simulate_executor_behavior(
             candles, [{"index": 0, "side": "BUY"}],
             {"sl": 2.0, "tp": 4.0, "be_buffer": 0.5}, 2
@@ -147,7 +147,7 @@ class IndicatorTests(unittest.TestCase):
             for i in range(4)
         ]
         candles[1].update({"high": 103.0, "low": 101.0, "close": 102.5})
-        candles[2].update({"open": 100.5, "high": 105.0, "low": 101.0, "close": 104.0})
+        candles[2].update({"open": 100.6, "high": 105.0, "low": 101.0, "close": 104.0})
         result = simulate_executor_behavior(
             candles, [{"index": 0, "side": "BUY"}],
             {"sl": 2.0, "tp": 4.0, "be_buffer": 0.5}, 2
