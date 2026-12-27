@@ -1,6 +1,6 @@
 import unittest
 
-from strategy_research import audit_candles, build_events, rsi_series, sma_series, simulate_executor_behavior, simulate_risk_management, summarize_events
+from strategy_research import audit_candles, build_events, rsi_series, sma_series, simulate_executor_behavior, simulate_risk_management, summarize_events, analyze_direction_and_rsi
 
 
 class IndicatorTests(unittest.TestCase):
@@ -221,6 +221,40 @@ class IndicatorTests(unittest.TestCase):
         self.assertEqual(result["current_filters_with_extension"]["signals"], 1)
         diagnostics = result["current_filters_with_extension"]["extension_filter_diagnostics"]
         self.assertFalse(diagnostics["applied"])
+
+    def test_directional_rsi_threshold_selection_uses_training_only(self):
+        candles = [
+            {"ts": index * 3600, "open": 100.0 + index * 0.1,
+             "high": 100.2 + index * 0.1, "low": 99.8 + index * 0.1,
+             "close": 100.0 + index * 0.1}
+            for index in range(400)
+        ]
+        events = []
+        for index, rsi_value in zip((10, 60, 110, 160, 210), (46, 48, 50, 52, 55)):
+            events.append({
+                "index": index, "side": "BUY", "rsi21": rsi_value,
+                "rsi_pass": rsi_value >= 48, "trend_pass": True,
+                "move_from_base_pct": 0.1, "counter_stretch": False,
+            })
+        events.extend([
+            {"index": 290, "side": "BUY", "rsi21": 49, "rsi_pass": True,
+             "trend_pass": True, "move_from_base_pct": 0.1, "counter_stretch": False},
+            {"index": 350, "side": "BUY", "rsi21": 51, "rsi_pass": True,
+             "trend_pass": True, "move_from_base_pct": 0.1, "counter_stretch": False},
+        ])
+        first = analyze_direction_and_rsi(candles, events, "EURUSD")
+        chosen = first["rsi_threshold_research"]["BUY"]["selected_on_training_only"]
+        self.assertEqual(chosen, 45)
+        self.assertEqual(first["current_filter_directional_performance_48_bars"]["BUY"]["holdout"]["observations"], 2)
+
+        changed_holdout = [dict(candle) for candle in candles]
+        for index in range(280, 400):
+            changed_holdout[index]["open"] *= 1.5
+            changed_holdout[index]["close"] *= 1.5
+            changed_holdout[index]["high"] *= 1.5
+            changed_holdout[index]["low"] *= 1.5
+        second = analyze_direction_and_rsi(changed_holdout, events, "EURUSD")
+        self.assertEqual(second["rsi_threshold_research"]["BUY"]["selected_on_training_only"], chosen)
 
     def test_filter_variants_are_separated(self):
         candles = [
