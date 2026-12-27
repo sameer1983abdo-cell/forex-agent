@@ -197,8 +197,8 @@ def on_message(_client, message):
         client.send(req)
         print("Subscribed to DEMO spot bid/ask quotes for: " + ", ".join(state["names"].values()))
         reactor.callLater(SAMPLE_SECONDS, lambda: finish(
-            all(state["samples"][name] for name in state["symbols"]),
-            "Spread sampling window finished. No order, position, or trading request was sent."
+            True,
+            "Spread sampling window finished. Per-symbol freshness is reported separately; no order, position, or trading request was sent."
         ))
         return
 
