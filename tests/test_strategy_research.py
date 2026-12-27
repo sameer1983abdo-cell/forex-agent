@@ -1,6 +1,6 @@
 import unittest
 
-from strategy_research import audit_candles, build_events, rsi_series, sma_series, simulate_risk_management, summarize_events
+from strategy_research import audit_candles, build_events, rsi_series, sma_series, simulate_executor_behavior, simulate_risk_management, summarize_events
 
 
 class IndicatorTests(unittest.TestCase):
@@ -123,6 +123,37 @@ class IndicatorTests(unittest.TestCase):
         self.assertEqual(result["exit_reasons"], {"TP": 1})
         self.assertEqual(result["half_position_closed_count"], 1)
         self.assertAlmostEqual(result["mean_forward_return_pct"], 3.0)
+
+    def test_current_executor_behavior_keeps_full_position_and_moves_stop(self):
+        candles = [
+            {"ts": i * 3600, "open": 100.0, "high": 100.0,
+             "low": 100.0, "close": 100.0}
+            for i in range(4)
+        ]
+        candles[1].update({"high": 103.0, "low": 101.0, "close": 102.5})
+        candles[2].update({"high": 102.0, "low": 100.4, "close": 101.0})
+        result = simulate_executor_behavior(
+            candles, [{"index": 0, "side": "BUY"}],
+            {"sl": 2.0, "tp": 4.0, "be_buffer": 0.5}, 2
+        )
+        self.assertEqual(result["exit_reasons"], {"BE_AFTER_HALF_TP": 1})
+        self.assertEqual(result["protection_activated_count"], 1)
+        self.assertAlmostEqual(result["mean_forward_return_pct"], 0.5)
+
+    def test_current_executor_behavior_keeps_full_position_to_full_target(self):
+        candles = [
+            {"ts": i * 3600, "open": 100.0, "high": 100.0,
+             "low": 100.0, "close": 100.0}
+            for i in range(4)
+        ]
+        candles[1].update({"high": 103.0, "low": 101.0, "close": 102.5})
+        candles[2].update({"high": 105.0, "low": 101.0, "close": 104.0})
+        result = simulate_executor_behavior(
+            candles, [{"index": 0, "side": "BUY"}],
+            {"sl": 2.0, "tp": 4.0, "be_buffer": 0.5}, 2
+        )
+        self.assertEqual(result["exit_reasons"], {"TP": 1})
+        self.assertAlmostEqual(result["mean_forward_return_pct"], 4.0)
 
     def test_holdout_metrics_use_only_signals_after_chronological_split(self):
         candles = [
