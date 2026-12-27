@@ -1,6 +1,9 @@
 name: Strategy Research Only
 
 on:
+  push:
+    branches:
+      - research/strategy-engine-v1
   workflow_dispatch:
 
 permissions:
@@ -26,7 +29,7 @@ jobs:
           python-version: '3.10'
 
       - name: Run research unit tests
-        run: python -m unittest tests.test_strategy_research -v
+        run: python -m unittest discover -s tests -p 'test_strategy_research.py' -v
 
       - name: Run historical event study
         run: python strategy_research.py
