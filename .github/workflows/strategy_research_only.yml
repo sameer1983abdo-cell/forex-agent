@@ -1,0 +1,43 @@
+name: Strategy Research Only
+
+on:
+  push:
+    branches:
+      - research/strategy-engine-v1
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: strategy-research-only
+  cancel-in-progress: false
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout research branch
+        uses: actions/checkout@v4
+        with:
+          ref: research/strategy-engine-v1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Run research unit tests
+        run: python -m unittest discover -s tests -p 'test_strategy_research.py' -v
+
+      - name: Run historical event study
+        run: python strategy_research.py
+
+      - name: Upload research report
+        uses: actions/upload-artifact@v4
+        with:
+          name: strategy-research-${{ github.run_id }}
+          path: strategy_research_report.json
+          if-no-files-found: error
+          retention-days: 90

@@ -1,0 +1,172 @@
+name: Research cTrader Symbol Metadata (Read Only)
+
+on:
+  push:
+    branches:
+      - research/strategy-engine-v1
+    paths:
+      - .github/workflows/research_ctrader_symbol_metadata.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: forex-agent-ctrader-execution
+  cancel-in-progress: false
+
+jobs:
+  read-symbol-metadata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install cTrader Open API client
+        run: python -m pip install --disable-pip-version-check ctrader-open-api service_identity
+
+      - name: Read DEMO symbol metadata (no trading)
+        env:
+          CTRADER_CLIENT_ID: ${{ secrets.CTRADER_CLIENT_ID }}
+          CTRADER_CLIENT_SECRET: ${{ secrets.CTRADER_CLIENT_SECRET }}
+          CTRADER_ACCESS_TOKEN: ${{ secrets.CTRADER_ACCESS_TOKEN }}
+          CTRADER_ACCOUNT_ID: ${{ secrets.CTRADER_ACCOUNT_ID }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from twisted.internet import reactor
+          from ctrader_open_api import Client, EndPoints, Protobuf
+          from ctrader_open_api.messages.OpenApiMessages_pb2 import (
+              ProtoOAAccountAuthReq,
+              ProtoOAAccountAuthRes,
+              ProtoOAApplicationAuthReq,
+              ProtoOAApplicationAuthRes,
+              ProtoOAErrorRes,
+              ProtoOAGetAccountListByAccessTokenReq,
+              ProtoOAGetAccountListByAccessTokenRes,
+              ProtoOASymbolsListReq,
+              ProtoOASymbolsListRes,
+              ProtoOASymbolByIdReq,
+              ProtoOASymbolByIdRes,
+          )
+          from ctrader_open_api.tcpProtocol import TcpProtocol
+
+          required = ("CTRADER_CLIENT_ID", "CTRADER_CLIENT_SECRET", "CTRADER_ACCESS_TOKEN", "CTRADER_ACCOUNT_ID")
+          missing = [key for key in required if not os.environ.get(key, "").strip()]
+          if missing:
+              raise SystemExit("Missing required GitHub Actions secrets: " + ", ".join(missing))
+
+          account_id = int(os.environ["CTRADER_ACCOUNT_ID"].strip())
+          wanted = ("EURUSD", "GBPUSD", "GBPJPY", "XAUUSD", "GOLD", "BTCUSD")
+          state = {"finished": False, "success": False, "symbols": []}
+          port = next((int(getattr(EndPoints, name)) for name in ("PROTOBUF_PORT", "PROTOBUF_DEMO_PORT", "PROTOBUF_LIVE_PORT") if getattr(EndPoints, name, None) is not None), 5035)
+          client = Client(EndPoints.PROTOBUF_DEMO_HOST, port, TcpProtocol)
+
+          def finish(ok, message):
+              if state["finished"]:
+                  return
+              state["finished"] = True
+              state["success"] = ok
+              print(message)
+              try:
+                  client.stopService()
+              except Exception:
+                  pass
+              if reactor.running:
+                  reactor.callLater(0.2, reactor.stop)
+
+          def on_connected(_client):
+              print("Connected to cTrader DEMO endpoint; authenticating application.")
+              req = ProtoOAApplicationAuthReq()
+              req.clientId = os.environ["CTRADER_CLIENT_ID"].strip()
+              req.clientSecret = os.environ["CTRADER_CLIENT_SECRET"].strip()
+              client.send(req)
+
+          def on_disconnected(_client, _reason):
+              if not state["finished"]:
+                  finish(False, "Disconnected before metadata retrieval completed.")
+
+          def on_message(_client, message):
+              kind = message.payloadType
+              if kind == ProtoOAErrorRes().payloadType:
+                  error = Protobuf.extract(message)
+                  finish(False, "cTrader API error: " + str(getattr(error, "errorCode", "UNKNOWN")))
+                  return
+
+              if kind == ProtoOAApplicationAuthRes().payloadType:
+                  req = ProtoOAGetAccountListByAccessTokenReq()
+                  req.accessToken = os.environ["CTRADER_ACCESS_TOKEN"].strip()
+                  client.send(req)
+                  return
+
+              if kind == ProtoOAGetAccountListByAccessTokenRes().payloadType:
+                  response = Protobuf.extract(message)
+                  ids = [int(x.ctidTraderAccountId) for x in getattr(response, "ctidTraderAccount", [])]
+                  if account_id not in ids:
+                      finish(False, "Configured DEMO account is not authorized by this access token.")
+                      return
+                  req = ProtoOAAccountAuthReq()
+                  req.ctidTraderAccountId = account_id
+                  req.accessToken = os.environ["CTRADER_ACCESS_TOKEN"].strip()
+                  client.send(req)
+                  return
+
+              if kind == ProtoOAAccountAuthRes().payloadType:
+                  response = Protobuf.extract(message)
+                  if int(getattr(response, "ctidTraderAccountId", 0)) != account_id or bool(getattr(response, "isLive", False)):
+                      finish(False, "Safety stop: account identity or DEMO status did not match.")
+                      return
+                  print("DEMO account authenticated. Requesting symbol list only.")
+                  req = ProtoOASymbolsListReq()
+                  req.ctidTraderAccountId = account_id
+                  client.send(req)
+                  return
+
+              if kind == ProtoOASymbolsListRes().payloadType:
+                  response = Protobuf.extract(message)
+                  candidates = []
+                  for symbol in getattr(response, "symbol", []):
+                      name = str(getattr(symbol, "symbolName", "")).upper()
+                      if any(token in name for token in wanted):
+                          candidates.append(symbol)
+                  if not candidates:
+                      finish(False, "No matching symbols found in this DEMO account's symbol list.")
+                      return
+                  state["symbols"] = candidates
+                  state["symbol_names"] = {int(item.symbolId): str(item.symbolName) for item in candidates}
+                  req = ProtoOASymbolByIdReq()
+                  req.ctidTraderAccountId = account_id
+                  for symbol in candidates:
+                      req.symbolId.append(int(symbol.symbolId))
+                  client.send(req)
+                  return
+
+              if kind == ProtoOASymbolByIdRes().payloadType:
+                  response = Protobuf.extract(message)
+                  rows = []
+                  allowed = ("symbolId", "symbolName", "pipPosition", "digits", "lotSize", "minVolume", "stepVolume", "maxVolume")
+                  for symbol in getattr(response, "symbol", []):
+                      row = {"symbolName": state["symbol_names"].get(int(getattr(symbol, "symbolId", 0)), "UNKNOWN")}
+                      for field in allowed:
+                          if hasattr(symbol, field):
+                              value = getattr(symbol, field)
+                              if value is not None:
+                                  row[field] = int(value) if isinstance(value, (int, bool)) else str(value)
+                      rows.append(row)
+                  print("READ_ONLY_SYMBOL_METADATA=" + json.dumps(rows, sort_keys=True))
+                  print("SUCCESS: symbol metadata retrieved from DEMO. No spot subscription, order, position modification, or trading request was sent.")
+                  finish(True, "Metadata collection completed.")
+
+          client.setConnectedCallback(on_connected)
+          client.setDisconnectedCallback(on_disconnected)
+          client.setMessageReceivedCallback(on_message)
+          reactor.callLater(90, lambda: finish(False, "Timed out waiting for cTrader metadata response."))
+          client.startService()
+          reactor.run()
+          if not state["success"]:
+              raise SystemExit("Read-only cTrader symbol metadata collection failed.")
+          PY
