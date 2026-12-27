@@ -168,6 +168,8 @@ class TokenRotationTests(unittest.TestCase):
                 "CTRADER_TOKEN_EXPIRES_AT",
                 "CTRADER_TOKEN_REFRESH_IN_PROGRESS",
                 "CTRADER_REFRESH_TOKEN",
+                "CTRADER_TOKEN_REFRESH_IN_PROGRESS",
+                "CTRADER_ACCESS_TOKEN",
             ],
         )
         self.assertEqual(calls[0], ("CTRADER_TOKEN_EXPIRES_AT", "0"))
@@ -275,7 +277,7 @@ class TokenRotationTests(unittest.TestCase):
         self.assertNotIn("client-secret", str(raised.exception))
         self.assertIn("401", str(raised.exception))
 
-    def test_invalid_token_lifetime_does_not_save_rotated_token_values(self):
+    def test_invalid_token_lifetime_keeps_expiry_invalidated_after_saving_new_tokens(self):
         with (
             patch.object(
                 manager,
@@ -292,7 +294,7 @@ class TokenRotationTests(unittest.TestCase):
             patch.object(manager, "_encrypt_secret", return_value="encrypted"),
             patch.object(manager, "_put_github_secret") as put_secret,
         ):
-            with self.assertRaisesRegex(manager.TokenRefreshError, "invalid token lifetime"):
+            with self.assertRaisesRegex(manager.TokenRefreshError, "invalid lifetime"):
                 manager.refresh_and_store_tokens(
                     client_id="id",
                     client_secret="secret",
