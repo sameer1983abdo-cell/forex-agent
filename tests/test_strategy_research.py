@@ -65,6 +65,21 @@ class IndicatorTests(unittest.TestCase):
             1,
         )
 
+    def test_gap_sensitive_metrics_exclude_large_timestamp_gaps(self):
+        candles = [
+            {"ts": index * 3600 + (6 * 3600 if index >= 4 else 0),
+             "open": 100.0 + index, "close": 100.0 + index,
+             "high": 101.0 + index, "low": 99.0 + index}
+            for index in range(20)
+        ]
+        event = {"index": 0, "side": "BUY", "price": 100.0,
+                 "rsi_pass": True, "trend_pass": True}
+        result = summarize_events(candles, [event])
+        horizon = result["cross_only"]["forward_returns"]["6"]
+        self.assertEqual(horizon["non_overlapping_next_open_to_close"]["observations"], 1)
+        self.assertEqual(horizon["non_overlapping_continuous_only_max_gap_1_5h"]["observations"], 0)
+        self.assertEqual(horizon["elapsed_time_diagnostics"]["trades_crossing_gap_over_1_5h"], 1)
+
     def test_filter_variants_are_separated(self):
         candles = [
             {"ts": index * 3600, "close": 100.0 + index,
