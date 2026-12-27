@@ -1,6 +1,12 @@
 name: Research cTrader DEMO Spread Sampling (Read Only)
 
 on:
+  push:
+    branches:
+      - research/strategy-engine-v1
+    paths:
+      - research_ctrader_spread.py
+      - .github/workflows/research_ctrader_demo_spreads.yml
   workflow_dispatch:
 
 permissions:
