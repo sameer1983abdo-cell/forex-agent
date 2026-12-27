@@ -188,6 +188,40 @@ class IndicatorTests(unittest.TestCase):
         self.assertEqual(result["exit_reasons"], {"BE_AFTER_HALF_TP": 1})
         self.assertAlmostEqual(result["mean_forward_return_pct"], 1.1)
 
+    def test_extension_filter_is_applied_to_crypto_holdout_signals(self):
+        candles = [
+            {"ts": index * 3600, "open": 100.0, "high": 101.0,
+             "low": 99.0, "close": 100.0}
+            for index in range(100)
+        ]
+        events = [{
+            "index": 75, "side": "BUY", "price": 100.0,
+            "rsi_pass": True, "trend_pass": True,
+            "move_from_base_pct": 3.0, "counter_stretch": False,
+        }]
+        result = summarize_events(candles, events, asset="BTCUSD")
+        self.assertEqual(result["current_filters_strict_sma200"]["signals"], 1)
+        self.assertEqual(result["current_filters_with_extension"]["signals"], 0)
+        diagnostics = result["current_filters_with_extension"]["extension_filter_diagnostics"]
+        self.assertEqual(diagnostics["holdout_candidate_crossovers"], 1)
+        self.assertEqual(diagnostics["holdout_blocked"], 1)
+
+    def test_extension_filter_is_not_applied_to_fx(self):
+        candles = [
+            {"ts": index * 3600, "open": 100.0, "high": 101.0,
+             "low": 99.0, "close": 100.0}
+            for index in range(100)
+        ]
+        events = [{
+            "index": 75, "side": "BUY", "price": 100.0,
+            "rsi_pass": True, "trend_pass": True,
+            "move_from_base_pct": 3.0, "counter_stretch": True,
+        }]
+        result = summarize_events(candles, events, asset="EURUSD")
+        self.assertEqual(result["current_filters_with_extension"]["signals"], 1)
+        diagnostics = result["current_filters_with_extension"]["extension_filter_diagnostics"]
+        self.assertFalse(diagnostics["applied"])
+
     def test_filter_variants_are_separated(self):
         candles = [
             {"ts": index * 3600, "close": 100.0 + index,
