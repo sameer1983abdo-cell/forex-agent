@@ -329,6 +329,119 @@ def simulate_risk_management(
         "assumptions": "50% of position is realized at half TP; remaining 50% retains full TP and its stop moves to entry plus/minus buffer. If original SL is touched before half TP it exits the full position. If half TP and protective stop are both touched in one candle, the protective stop is assumed after the half close (conservative but intrabar order is unknown). Gap-through exits fill at bar open. No spread, commission, slippage, financing, volume rounding, or broker constraints.",
     }
 
+def _side_performance(candles: list[dict], selected: list[dict], horizon: int = 48) -> dict:
+    trades = _non_overlapping_next_open(candles, selected, horizon)
+    return {
+        **_summarize_return([trade["return_pct"] for trade in trades]),
+        "mean_elapsed_hours": (
+            round(sum(trade["elapsed_hours"] for trade in trades) / len(trades), 3)
+            if trades else None
+        ),
+    }
+
+
+def analyze_direction_and_rsi(candles: list[dict], events: list[dict], asset: str) -> dict:
+    """Separate BUY/SELL outcomes and select RSI thresholds on training data only."""
+    split_index = int(len(candles) * 0.70)
+    threshold_grid = {
+        "BUY": (48, 45, 50, 52, 55),
+        "SELL": (52, 55, 50, 48, 45),
+    }
+
+    def actual_filter(event: dict) -> bool:
+        limit = EXTENSION_THRESHOLDS_PCT.get(asset)
+        extension_ok = (
+            limit is None
+            or (
+                event.get("move_from_base_pct", 0.0) <= limit
+                and not event.get("counter_stretch", False)
+            )
+        )
+        return event["rsi_pass"] and event["trend_pass"] and extension_ok
+
+    directional = {}
+    threshold_research = {}
+    for side in ("BUY", "SELL"):
+        side_events = [event for event in events if event["side"] == side]
+        accepted = [event for event in side_events if actual_filter(event)]
+        train_accepted = [event for event in accepted if event["index"] < split_index]
+        holdout_accepted = [event for event in accepted if event["index"] >= split_index]
+        directional[side] = {
+            "candidate_crossovers": len(side_events),
+            "accepted_by_current_filters": len(accepted),
+            "training": _side_performance(candles, train_accepted),
+            "holdout": _side_performance(candles, holdout_accepted),
+        }
+
+        grid_results = []
+        for threshold in threshold_grid[side]:
+            if side == "BUY":
+                train_selected = [
+                    event for event in side_events
+                    if event["index"] < split_index
+                    and event["trend_pass"]
+                    and event.get("rsi21", -1) >= threshold
+                ]
+            else:
+                train_selected = [
+                    event for event in side_events
+                    if event["index"] < split_index
+                    and event["trend_pass"]
+                    and event.get("rsi21", 101) <= threshold
+                ]
+            metrics = _side_performance(candles, train_selected)
+            grid_results.append({
+                "threshold": threshold,
+                "training": metrics,
+            })
+
+        eligible = [
+            item for item in grid_results
+            if item["training"]["observations"] >= 5
+            and item["training"]["mean_forward_return_pct"] is not None
+        ]
+        chosen = max(
+            eligible,
+            key=lambda item: item["training"]["mean_forward_return_pct"],
+        ) if eligible else None
+
+        if chosen is None:
+            holdout_selected = []
+        elif side == "BUY":
+            holdout_selected = [
+                event for event in side_events
+                if event["index"] >= split_index
+                and event["trend_pass"]
+                and event.get("rsi21", -1) >= chosen["threshold"]
+            ]
+        else:
+            holdout_selected = [
+                event for event in side_events
+                if event["index"] >= split_index
+                and event["trend_pass"]
+                and event.get("rsi21", 101) <= chosen["threshold"]
+            ]
+        threshold_research[side] = {
+            "baseline_threshold": 48 if side == "BUY" else 52,
+            "training_grid": grid_results,
+            "minimum_training_observations": 5,
+            "selected_on_training_only": chosen["threshold"] if chosen else None,
+            "selected_training_metrics": chosen["training"] if chosen else None,
+            "holdout_using_training_selected_threshold": (
+                _side_performance(candles, holdout_selected)
+                if chosen else None
+            ),
+            "note": "Threshold selection uses training data only; holdout is untouched until evaluation. This is exploratory, not a deployable optimization. No trading costs are modeled.",
+        }
+
+    return {
+        "current_filter_directional_performance_48_bars": directional,
+        "rsi_threshold_research": threshold_research,
+        "split_index": split_index,
+        "selection_metric": "highest training mean non-overlapping next-open-to-close return; minimum 5 training observations",
+    }
+
+
 def summarize_events(candles: list[dict], events: list[dict], asset: str | None = None) -> dict:
     """Compare overlapping close-based observations and non-overlapping next-open observations."""
     def extension_passes(event: dict) -> bool:
@@ -439,6 +552,7 @@ def summarize_events(candles: list[dict], events: list[dict], asset: str | None 
                 if asset in RISK_DISTANCES else None
             ),
         }
+    summaries["directional_diagnostics"] = analyze_direction_and_rsi(candles, events, asset or "")
     return summaries
 
 
