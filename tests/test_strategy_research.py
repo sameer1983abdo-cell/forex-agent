@@ -1,6 +1,6 @@
 import unittest
 
-from strategy_research import audit_candles, build_events, rsi_series, sma_series, summarize_events
+from strategy_research import audit_candles, build_events, rsi_series, sma_series, simulate_risk_management, summarize_events
 
 
 class IndicatorTests(unittest.TestCase):
@@ -79,6 +79,35 @@ class IndicatorTests(unittest.TestCase):
         self.assertEqual(horizon["non_overlapping_next_open_to_close"]["observations"], 1)
         self.assertEqual(horizon["non_overlapping_continuous_only_max_gap_1_5h"]["observations"], 0)
         self.assertEqual(horizon["elapsed_time_diagnostics"]["trades_crossing_gap_over_1_5h"], 1)
+
+    def test_risk_simulation_uses_stop_first_when_stop_and_target_touch_same_bar(self):
+        candles = [
+            {"ts": i * 3600, "open": 100.0, "high": 100.0,
+             "low": 100.0, "close": 100.0}
+            for i in range(4)
+        ]
+        candles[1].update({"high": 106.0, "low": 98.0})
+        event = {"index": 0, "side": "BUY"}
+        result = simulate_risk_management(
+            candles, [event], {"sl": 2.0, "tp": 5.0, "be_buffer": 0.5}, 2
+        )
+        self.assertEqual(result["exit_reasons"], {"SL": 1})
+        self.assertAlmostEqual(result["mean_forward_return_pct"], -2.0)
+
+    def test_risk_simulation_moves_stop_after_half_target(self):
+        candles = [
+            {"ts": i * 3600, "open": 100.0, "high": 100.0,
+             "low": 100.0, "close": 100.0}
+            for i in range(4)
+        ]
+        candles[1].update({"high": 103.0, "low": 100.4, "close": 101.0})
+        candles[2].update({"high": 102.0, "low": 100.4, "close": 101.0})
+        event = {"index": 0, "side": "BUY"}
+        result = simulate_risk_management(
+            candles, [event], {"sl": 2.0, "tp": 4.0, "be_buffer": 0.5}, 2
+        )
+        self.assertEqual(result["exit_reasons"], {"BE_AFTER_HALF_TP": 1})
+        self.assertAlmostEqual(result["mean_forward_return_pct"], 0.5)
 
     def test_filter_variants_are_separated(self):
         candles = [
