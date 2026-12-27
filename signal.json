@@ -1,5 +1,5 @@
 {
-  "updated_at_utc": "2026-12-27 23:00:58 UTC",
+  "updated_at_utc": "2026-12-27 23:15:38 UTC",
   "status": "WAIT",
   "signals": [],
   "all_assets": [
@@ -44,24 +44,24 @@
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 3651.5,
+      "price": 3651.89990234375,
       "sl_pips": 80,
       "tp_pips": 160,
       "half_tp_be": true,
       "be_buffer_pips": 8,
-      "candle_ts": 1798137897
+      "candle_ts": 1798412728
     },
     {
       "asset": "BTCUSD",
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 49555.55859375,
+      "price": 49093.69140625,
       "sl_pips": 250,
       "tp_pips": 500,
       "half_tp_be": true,
       "be_buffer_pips": 25,
-      "candle_ts": 1798412453
+      "candle_ts": 1798413331
     }
   ]
 }
