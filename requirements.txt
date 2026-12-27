@@ -3,3 +3,4 @@ ctrader-open-api
 Twisted
 protobuf
 service_identity
+PyNaCl
