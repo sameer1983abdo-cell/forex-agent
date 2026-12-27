@@ -96,6 +96,12 @@ def refresh_and_store_tokens(
     _put_github_secret(
         repository, "CTRADER_TOKEN_EXPIRES_AT", "0", github_token, key_id, public_key
     )
+    # A durable marker prevents a later run from reusing the old single-use
+    # refresh token if the OAuth response is lost after cTrader rotates it.
+    _put_github_secret(
+        repository, "CTRADER_TOKEN_REFRESH_IN_PROGRESS", "1",
+        github_token, key_id, public_key,
+    )
 
     query = urllib.parse.urlencode({
         "grant_type": "refresh_token",
@@ -113,12 +119,6 @@ def refresh_and_store_tokens(
     expires_in = response.get("expiresIn")
     if response.get("errorCode") or not access_token or not new_refresh_token:
         raise TokenRefreshError("cTrader rejected the token refresh or returned incomplete token data.")
-    try:
-        expires_in = int(expires_in)
-    except (TypeError, ValueError):
-        raise TokenRefreshError("cTrader returned an invalid token lifetime.") from None
-    if expires_in <= 0:
-        raise TokenRefreshError("cTrader returned a non-positive token lifetime.")
 
     # The refresh token is single-use. If GitHub cannot persist its replacement,
     # the old token may already be invalid: stop and require re-authorization.
@@ -133,8 +133,20 @@ def refresh_and_store_tokens(
             "Do not retry with the previous token; re-authorize the cTrader app and update both token secrets."
         ) from None
 
-    # Expiry remains zero until both new token values have been stored. A later
-    # run can safely refresh again using the newly persisted refresh token.
+    # The replacement refresh token is now durable. Clear the in-progress
+    # marker before subsequent writes; expiry=0 makes a later run refresh again
+    # safely if saving the access token or expiry fails.
+    try:
+        _put_github_secret(
+            repository, "CTRADER_TOKEN_REFRESH_IN_PROGRESS", "0",
+            github_token, key_id, public_key,
+        )
+    except TokenRefreshError:
+        raise TokenRefreshError(
+            "The new refresh token was saved, but the recovery marker could not be cleared. "
+            "Execution is blocked until the marker is checked."
+        ) from None
+
     try:
         _put_github_secret(
             repository, "CTRADER_ACCESS_TOKEN", access_token,
@@ -145,6 +157,19 @@ def refresh_and_store_tokens(
             "The new refresh token was saved, but saving the access token failed. "
             "Expiry remains marked for refresh; the next run can retry using the saved refresh token."
         ) from None
+
+    try:
+        expires_in = int(expires_in)
+    except (TypeError, ValueError):
+        raise TokenRefreshError(
+            "The new token pair was saved, but cTrader returned an invalid lifetime. "
+            "Expiry remains marked for refresh; the next run can retry with the new refresh token."
+        ) from None
+    if expires_in <= 0:
+        raise TokenRefreshError(
+            "The new token pair was saved, but cTrader returned a non-positive lifetime. "
+            "Expiry remains marked for refresh; the next run can retry with the new refresh token."
+        )
 
     expires_at = int(time.time()) + expires_in
     try:
@@ -166,6 +191,11 @@ def refresh_if_needed(env: dict[str, str] | None = None, now: int | None = None)
     access_token = values.get("CTRADER_ACCESS_TOKEN", "").strip()
     refresh_token = values.get("CTRADER_REFRESH_TOKEN", "").strip()
     expires_raw = values.get("CTRADER_TOKEN_EXPIRES_AT", "").strip()
+    if values.get("CTRADER_TOKEN_REFRESH_IN_PROGRESS", "").strip() == "1":
+        raise TokenRefreshError(
+            "A previous cTrader refresh may have rotated the one-time token without saving its response. "
+            "Automatic execution is blocked; re-authorize cTrader and verify the token secrets before resuming."
+        )
     if not refresh_token:
         raise TokenRefreshError("CTRADER_REFRESH_TOKEN is missing.")
     current_time = int(time.time()) if now is None else int(now)
