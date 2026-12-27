@@ -617,6 +617,124 @@ def simulate_executor_behavior(
     }
 
 
+
+def analyze_walk_forward(candles: list[dict], events: list[dict], asset: str) -> dict:
+    """Expanding-window walk-forward evaluation; each test block is unseen at selection time."""
+    total = len(candles)
+    initial_train_fraction = 0.50
+    test_fraction = 0.10
+    initial_train_end = int(total * initial_train_fraction)
+    test_size = max(1, int(total * test_fraction))
+    risk = RISK_DISTANCES.get(asset, RISK_DISTANCES["EURUSD"])
+    grids = {"BUY": (48, 45, 50, 52, 55), "SELL": (52, 55, 50, 48, 45)}
+    extension_limit = EXTENSION_THRESHOLDS_PCT.get(asset)
+
+    def extension_ok(event: dict) -> bool:
+        return extension_limit is None or (
+            event.get("move_from_base_pct", 0.0) <= extension_limit
+            and not event.get("counter_stretch", False)
+        )
+
+    folds = []
+    aggregate = {side: {"returns_weighted_sum": 0.0, "observations": 0,
+                        "selected_thresholds": [], "exit_reasons": {}} 
+                for side in ("BUY", "SELL")}
+    fold_number = 0
+    train_end = initial_train_end
+    while train_end < total:
+        test_end = min(train_end + test_size, total)
+        fold_number += 1
+        fold = {
+            "fold": fold_number,
+            "training_start_index": 0,
+            "training_end_exclusive": train_end,
+            "test_start_index": train_end,
+            "test_end_exclusive": test_end,
+            "test_start_utc": datetime.fromtimestamp(candles[train_end]["ts"], timezone.utc).isoformat(),
+            "test_end_utc": datetime.fromtimestamp(candles[test_end - 1]["ts"], timezone.utc).isoformat(),
+            "sides": {},
+        }
+        for side in ("BUY", "SELL"):
+            side_events = [event for event in events if event["side"] == side and extension_ok(event)]
+            training = [event for event in side_events if 200 <= event["index"] < train_end and event.get("trend_pass", False)]
+            grid = []
+            for threshold in grids[side]:
+                selected = [
+                    event for event in training
+                    if (event.get("rsi21", -1) >= threshold if side == "BUY"
+                        else event.get("rsi21", 101) <= threshold)
+                ]
+                simulation = simulate_executor_behavior(candles, selected, risk, horizon=48)
+                grid.append({"threshold": threshold, "training_simulation": simulation})
+            eligible = [
+                item for item in grid
+                if item["training_simulation"]["observations"] >= 5
+                and item["training_simulation"]["mean_forward_return_pct"] is not None
+            ]
+            chosen = max(
+                eligible,
+                key=lambda item: item["training_simulation"]["mean_forward_return_pct"]
+            ) if eligible else None
+            test_candidates = [
+                event for event in side_events
+                if train_end <= event["index"] < test_end and event.get("trend_pass", False)
+            ]
+            if chosen:
+                threshold = chosen["threshold"]
+                test_selected = [
+                    event for event in test_candidates
+                    if (event.get("rsi21", -1) >= threshold if side == "BUY"
+                        else event.get("rsi21", 101) <= threshold)
+                ]
+                test_sim = simulate_executor_behavior(candles, test_selected, risk, horizon=48)
+                state = aggregate[side]
+                n = test_sim["observations"]
+                if n and test_sim["mean_forward_return_pct"] is not None:
+                    state["returns_weighted_sum"] += test_sim["mean_forward_return_pct"] * n
+                    state["observations"] += n
+                    state["selected_thresholds"].append(threshold)
+                    for reason, count in test_sim["exit_reasons"].items():
+                        state["exit_reasons"][reason] = state["exit_reasons"].get(reason, 0) + count
+            else:
+                threshold = None
+                test_selected = []
+                test_sim = simulate_executor_behavior(candles, [], risk, horizon=48)
+            fold["sides"][side] = {
+                "training_candidate_count": len(training),
+                "training_grid": grid,
+                "selected_threshold": threshold,
+                "test_candidate_count": len(test_candidates),
+                "test_selected_count": len(test_selected),
+                "test_executor_simulation": test_sim,
+                "selection_failed": chosen is None,
+            }
+        folds.append(fold)
+        train_end = test_end
+
+    summary = {}
+    for side, state in aggregate.items():
+        n = state["observations"]
+        summary[side] = {
+            "out_of_sample_observations": n,
+            "weighted_mean_executor_return_pct": round(state["returns_weighted_sum"] / n, 5) if n else None,
+            "selected_thresholds_by_fold": state["selected_thresholds"],
+            "exit_reasons": state["exit_reasons"],
+            "costs_modeled": False,
+        }
+    return {
+        "method": "expanding training window; first 50% used for initial training; subsequent non-overlapping 10% test blocks",
+        "selection_metric": "highest training mean return under current-executor OHLC simulation; minimum 5 training observations",
+        "test_blocks_are_chronological_and_unseen_during_selection": True,
+        "extension_filter_applied": extension_limit is not None,
+        "extension_threshold_pct": extension_limit,
+        "costs_modeled": False,
+        "fold_count": len(folds),
+        "folds": folds,
+        "aggregate_out_of_sample": summary,
+        "limitations": "Approximate OHLC simulation; no spread, commission, slippage, financing, broker fills, or intrabar tick sequence. Yahoo GC=F is a futures proxy, not cTrader spot XAUUSD.",
+    }
+
+
 def research_asset(asset: str, ticker: str) -> dict:
     candles = fetch_hourly_candles(ticker)
     events = build_events(candles)
@@ -645,6 +763,7 @@ def research_asset(asset: str, ticker: str) -> dict:
         },
         "data_quality": audit_candles(candles),
         "event_study": summarize_events(candles, events, asset=asset),
+        "walk_forward_robustness": analyze_walk_forward(candles, events, asset),
         "methodology": {
             "bar_interval": "1h",
             "unfinished_bars_excluded": True,
@@ -653,7 +772,8 @@ def research_asset(asset: str, ticker: str) -> dict:
             "gap_sensitive_method": "Each non-overlapping trade reports elapsed clock hours; continuous-only subset excludes any timestamp interval over 1.5 hours. This is a strict diagnostic subset and may exclude normal market closures, not just bad data.",
             "spread_commission_slippage_modeled": False,
             "stop_loss_take_profit_modeled": True,
-            "risk_management_simulation": "Approximate OHLC simulation with 50% realization at half TP and break-even stop for remaining 50%; not broker execution.",
+            "risk_management_simulation": "Two separate simulations are reported: legacy partial-close scenario and current-executor behavior (full position retained; stop moves after half-TP distance). Neither is broker execution.",
+            "walk_forward": "Expanding-window evaluation: initial 50% training, followed by non-overlapping 10% chronological test blocks; each block threshold is selected using only prior data.",
         },
     }
 
