@@ -66,6 +66,22 @@ class RefreshDecisionTests(unittest.TestCase):
             manager.refresh_if_needed(env, now=1000)
 
 
+    def test_blocks_automatic_retry_when_previous_rotation_is_ambiguous(self):
+        env = {
+            "CTRADER_ACCESS_TOKEN": "old-access",
+            "CTRADER_REFRESH_TOKEN": "old-refresh",
+            "CTRADER_TOKEN_EXPIRES_AT": "0",
+            "CTRADER_TOKEN_REFRESH_IN_PROGRESS": "1",
+            "CTRADER_CLIENT_ID": "client-id",
+            "CTRADER_CLIENT_SECRET": "client-secret",
+            "GH_SECRETS_TOKEN": "github-token",
+        }
+        with patch.object(manager, "refresh_and_store_tokens") as refresh:
+            with self.assertRaisesRegex(manager.TokenRefreshError, "Automatic execution is blocked"):
+                manager.refresh_if_needed(env, now=1000)
+            refresh.assert_not_called()
+
+
 class TokenRotationTests(unittest.TestCase):
     def _mock_refresh_response(self):
         def fake_read_json(request, timeout=20):
@@ -116,12 +132,16 @@ class TokenRotationTests(unittest.TestCase):
             [name for name, _ in calls],
             [
                 "CTRADER_TOKEN_EXPIRES_AT",
+                "CTRADER_TOKEN_REFRESH_IN_PROGRESS",
                 "CTRADER_REFRESH_TOKEN",
+                "CTRADER_TOKEN_REFRESH_IN_PROGRESS",
                 "CTRADER_ACCESS_TOKEN",
                 "CTRADER_TOKEN_EXPIRES_AT",
             ],
         )
         self.assertEqual(calls[0], ("CTRADER_TOKEN_EXPIRES_AT", "0"))
+        self.assertEqual(calls[1], ("CTRADER_TOKEN_REFRESH_IN_PROGRESS", "1"))
+        self.assertEqual(calls[3], ("CTRADER_TOKEN_REFRESH_IN_PROGRESS", "0"))
         self.assertEqual(calls[-1], ("CTRADER_TOKEN_EXPIRES_AT", "4600"))
 
     def test_failure_saving_refresh_token_warns_old_token_must_not_be_reused(self):
@@ -144,7 +164,11 @@ class TokenRotationTests(unittest.TestCase):
             self._run_rotation(put_side_effect=fail_access)
         self.assertEqual(
             [name for name, _ in calls],
-            ["CTRADER_TOKEN_EXPIRES_AT", "CTRADER_REFRESH_TOKEN", "CTRADER_ACCESS_TOKEN"],
+            [
+                "CTRADER_TOKEN_EXPIRES_AT",
+                "CTRADER_TOKEN_REFRESH_IN_PROGRESS",
+                "CTRADER_REFRESH_TOKEN",
+            ],
         )
         self.assertEqual(calls[0], ("CTRADER_TOKEN_EXPIRES_AT", "0"))
 
@@ -162,7 +186,9 @@ class TokenRotationTests(unittest.TestCase):
             calls,
             [
                 ("CTRADER_TOKEN_EXPIRES_AT", "0"),
+                ("CTRADER_TOKEN_REFRESH_IN_PROGRESS", "1"),
                 ("CTRADER_REFRESH_TOKEN", "new-refresh"),
+                ("CTRADER_TOKEN_REFRESH_IN_PROGRESS", "0"),
                 ("CTRADER_ACCESS_TOKEN", "new-access"),
                 ("CTRADER_TOKEN_EXPIRES_AT", "4600"),
             ],
@@ -190,9 +216,12 @@ class TokenRotationTests(unittest.TestCase):
                     repository="owner/repo",
                 )
             # The only write is the fail-safe expiry marker; no token secret is stored.
-            put_secret.assert_called_once_with(
-                "owner/repo", "CTRADER_TOKEN_EXPIRES_AT", "0",
-                "gh-token", "key-id", "public-key",
+            self.assertEqual(
+                [call.args[1:3] for call in put_secret.call_args_list],
+                [
+                    ("CTRADER_TOKEN_EXPIRES_AT", "0"),
+                    ("CTRADER_TOKEN_REFRESH_IN_PROGRESS", "1"),
+                ],
             )
 
 
@@ -272,9 +301,15 @@ class TokenRotationTests(unittest.TestCase):
                     repository="owner/repo",
                 )
 
-        put_secret.assert_called_once_with(
-            "owner/repo", "CTRADER_TOKEN_EXPIRES_AT", "0",
-            "gh-token", "key-id", "public-key",
+        self.assertEqual(
+            [call.args[1:3] for call in put_secret.call_args_list],
+            [
+                ("CTRADER_TOKEN_EXPIRES_AT", "0"),
+                ("CTRADER_TOKEN_REFRESH_IN_PROGRESS", "1"),
+                ("CTRADER_REFRESH_TOKEN", "new-refresh"),
+                ("CTRADER_TOKEN_REFRESH_IN_PROGRESS", "0"),
+                ("CTRADER_ACCESS_TOKEN", "new-access"),
+            ],
         )
 
 
