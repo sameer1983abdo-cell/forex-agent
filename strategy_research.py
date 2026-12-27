@@ -36,6 +36,31 @@ EXTENSION_THRESHOLDS_PCT = {"XAUUSD": 1.5, "BTCUSD": 2.5}
 INTERVAL_SECONDS = 3600
 PERIOD = "730d"
 
+# Synthetic all-in round-trip cost scenarios, expressed in basis points of notional.
+# These are sensitivity assumptions, NOT measured cTrader spreads or commissions.
+COST_SCENARIOS_BPS = (0, 1, 2, 5, 10)
+
+
+def cost_sensitivity(mean_gross_return_pct: float | None, observations: int) -> dict:
+    """Apply flat round-trip cost assumptions to a mean return; 1 bp = 0.01%."""
+    scenarios = []
+    for cost_bps in COST_SCENARIOS_BPS:
+        net = None if mean_gross_return_pct is None else round(mean_gross_return_pct - cost_bps / 100.0, 5)
+        scenarios.append({
+            "round_trip_cost_bps": cost_bps,
+            "mean_net_return_pct": net,
+            "observations": observations,
+        })
+    return {
+        "gross_mean_return_pct": mean_gross_return_pct,
+        "break_even_round_trip_cost_bps": (
+            round(mean_gross_return_pct * 100.0, 5)
+            if mean_gross_return_pct is not None else None
+        ),
+        "scenarios": scenarios,
+        "cost_basis": "Flat all-in round-trip cost as basis points of notional, deducted once per completed trade; sensitivity only, not broker quotes.",
+    }
+
 
 def fetch_hourly_candles(ticker: str, now_ts: int | None = None) -> list[dict]:
     """Fetch up to Yahoo's available 1h history and retain closed OHLC bars."""
@@ -715,6 +740,9 @@ def analyze_walk_forward(candles: list[dict], events: list[dict], asset: str) ->
                 "test_candidate_count": len(test_candidates),
                 "test_selected_count": len(test_selected),
                 "test_executor_simulation": test_sim,
+                "test_cost_sensitivity": cost_sensitivity(
+                    test_sim["mean_forward_return_pct"], test_sim["observations"]
+                ),
                 "selection_failed": chosen is None,
             }
         folds.append(fold)
@@ -728,7 +756,9 @@ def analyze_walk_forward(candles: list[dict], events: list[dict], asset: str) ->
             "weighted_mean_executor_return_pct": round(state["returns_weighted_sum"] / n, 5) if n else None,
             "selected_thresholds_by_fold": state["selected_thresholds"],
             "exit_reasons": state["exit_reasons"],
-            "costs_modeled": False,
+            "cost_sensitivity": cost_sensitivity(
+                round(state["returns_weighted_sum"] / n, 5) if n else None, n
+            ),
         }
     return {
         "method": "expanding training window; first 50% used for initial training; subsequent non-overlapping 10% test blocks",
@@ -736,7 +766,12 @@ def analyze_walk_forward(candles: list[dict], events: list[dict], asset: str) ->
         "test_blocks_are_chronological_and_unseen_during_selection": True,
         "extension_filter_applied": extension_limit is not None,
         "extension_threshold_pct": extension_limit,
-        "costs_modeled": False,
+        "costs_modeled": "synthetic_flat_round_trip_sensitivity_only",
+        "cost_sensitivity_assumptions": {
+            "round_trip_cost_bps_of_notional": list(COST_SCENARIOS_BPS),
+            "deduction": "Subtract cost_bps / 100 from each trade's gross percentage return; 1 bp = 0.01%.",
+            "warning": "Not measured cTrader spreads, commissions, slippage, financing, or execution. Replace with broker-specific historical costs before drawing a live conclusion.",
+        },
         "fold_count": len(folds),
         "folds": folds,
         "aggregate_out_of_sample": summary,
