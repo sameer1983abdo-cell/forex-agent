@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from ctrader_open_api import Client, EndPoints, Protobuf
+from ctrader_token_manager import TokenRefreshError, refresh_if_needed
 from ctrader_open_api.messages.OpenApiCommonMessages_pb2 import ProtoHeartbeatEvent
 from ctrader_open_api.messages.OpenApiMessages_pb2 import (
     ProtoOAAccountAuthReq,
@@ -780,8 +781,10 @@ def main() -> None:
     access_token = os.getenv("CTRADER_ACCESS_TOKEN", "").strip()
     account_id_raw = os.getenv("CTRADER_ACCOUNT_ID", "").strip()
 
-    if not (client_id and client_secret and access_token and account_id_raw):
-        print("تعذّر التنفيذ: أحد متغيرات cTrader المطلوبة غير مضبوط.")
+    # Access tokens may be absent or expired; refresh_if_needed handles that
+    # using the refresh token before any cTrader session is started.
+    if not (client_id and client_secret and account_id_raw):
+        print("تعذّر التنفيذ: أحد متغيرات cTrader الأساسية غير مضبوط.")
         return
 
     try:
@@ -796,6 +799,13 @@ def main() -> None:
         "access_token": access_token,
         "account_id": account_id,
     }
+
+    try:
+        creds["access_token"] = refresh_if_needed()
+        print("تم التحقق من صلاحية رمز cTrader وتجديده عند الحاجة.")
+    except TokenRefreshError as exc:
+        print(f"تعذّر تأمين مصادقة cTrader؛ تم إيقاف المنفّذ دون إرسال أوامر: {exc}")
+        return
 
     active_sig = extract_active_signal_payload(raw_data) if raw_data else None
     if active_sig is None:
