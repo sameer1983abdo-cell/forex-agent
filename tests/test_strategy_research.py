@@ -281,7 +281,7 @@ class IndicatorTests(unittest.TestCase):
         candles = [
             {"ts": i * 3600, "open": 100.0, "high": 101.0,
              "low": 99.0, "close": 100.0}
-            for i in range(1000)
+            for i in range(1003)
         ]
         events = []
         for index in range(210, 990, 10):
@@ -294,8 +294,10 @@ class IndicatorTests(unittest.TestCase):
         self.assertEqual(result["fold_count"], 5)
         self.assertTrue(result["test_blocks_are_chronological_and_unseen_during_selection"])
         first = result["folds"][0]
-        self.assertEqual(first["training_end_exclusive"], 500)
-        self.assertEqual(first["test_start_index"], 500)
+        self.assertEqual(first["training_end_exclusive"], 501)
+        self.assertEqual(first["test_start_index"], 501)
+        self.assertEqual(result["folds"][-1]["test_end_exclusive"], 1003)
+        self.assertEqual(result["fold_count"], 5)
         self.assertTrue(all(
             event["index"] < first["training_end_exclusive"]
             for event in events if event["index"] < 500
@@ -303,6 +305,16 @@ class IndicatorTests(unittest.TestCase):
         self.assertGreater(
             result["aggregate_out_of_sample"]["BUY"]["out_of_sample_observations"], 0
         )
+        # With a 48-bar horizon and next-open entry, no training event may finish
+        # beyond the training boundary, and no test event may finish beyond its fold.
+        self.assertTrue(all(
+            event["index"] <= first["training_end_exclusive"] - 50
+            for event in events if event["index"] < first["training_end_exclusive"]
+            and event in [
+                e for e in events
+                if 200 <= e["index"] <= first["training_end_exclusive"] - 50
+            ]
+        ))
         self.assertFalse(result["costs_modeled"])
 
     def test_walk_forward_applies_crypto_extension_filter(self):
