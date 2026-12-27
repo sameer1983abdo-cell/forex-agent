@@ -373,7 +373,7 @@ def analyze_direction_and_rsi(candles: list[dict], events: list[dict], asset: st
         }
 
         grid_results = []
-        risk = RISK_DISTANCES[asset]
+        risk = RISK_DISTANCES.get(asset, RISK_DISTANCES["EURUSD"])
         for threshold in threshold_grid[side]:
             if side == "BUY":
                 train_selected = [event for event in side_events if event["index"] < split_index and event["trend_pass"] and event.get("rsi21", -1) >= threshold and extension_passes(event)]
