@@ -19,7 +19,7 @@ jobs:
       - name: Checkout isolated token manager
         uses: actions/checkout@v4
         with:
-          ref: auth/ctrader-token-refresh-main-sync-v2
+          ref: auth/ctrader-token-refresh-main-sync-v3
 
       - name: Set up Python
         uses: actions/setup-python@v5
