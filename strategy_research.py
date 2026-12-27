@@ -143,8 +143,54 @@ def build_events(candles: list[dict]) -> list[dict]:
     return events
 
 
+def audit_candles(candles: list[dict]) -> dict:
+    """Describe timestamp quality without treating normal market closures as bad bars."""
+    timestamps = [int(candle["ts"]) for candle in candles]
+    deltas = [right - left for left, right in zip(timestamps, timestamps[1:])]
+    return {
+        "timestamp_count": len(timestamps),
+        "off_hour_boundary_timestamps": sum(ts % INTERVAL_SECONDS != 0 for ts in timestamps),
+        "non_positive_intervals": sum(delta <= 0 for delta in deltas),
+        "intervals_under_one_hour": sum(0 < delta < INTERVAL_SECONDS for delta in deltas),
+        "intervals_exactly_one_hour": sum(delta == INTERVAL_SECONDS for delta in deltas),
+        "intervals_over_one_hour": sum(delta > INTERVAL_SECONDS for delta in deltas),
+        "largest_interval_hours": round(max(deltas) / INTERVAL_SECONDS, 3) if deltas else None,
+        "interval_seconds_sample": deltas[:20],
+        "note": "Intervals over one hour can reflect market closures or provider gaps; inspect before treating bars as consecutive trading hours.",
+    }
+
+
+def _summarize_return(values: list[float]) -> dict:
+    return {
+        "observations": len(values),
+        "mean_forward_return_pct": round(sum(values) / len(values), 5) if values else None,
+        "positive_return_fraction": round(sum(value > 0 for value in values) / len(values), 5) if values else None,
+    }
+
+
+def _non_overlapping_next_open(candles: list[dict], selected: list[dict], horizon: int) -> list[float]:
+    """Enter at the next bar open; keep trades non-overlapping for this horizon."""
+    returns = []
+    last_exit_index = -1
+    for event in selected:
+        entry_index = event["index"] + 1
+        exit_index = entry_index + horizon
+        if entry_index <= last_exit_index or exit_index >= len(candles):
+            continue
+        entry_price = candles[entry_index]["open"]
+        exit_price = candles[exit_index]["close"]
+        if entry_price <= 0:
+            continue
+        value = (exit_price - entry_price) / entry_price * 100.0
+        if event["side"] == "SELL":
+            value *= -1
+        returns.append(value)
+        last_exit_index = exit_index
+    return returns
+
+
 def summarize_events(candles: list[dict], events: list[dict]) -> dict:
-    """Compare filter combinations by forward return; no costs or trade P/L."""
+    """Compare overlapping close-based observations and non-overlapping next-open observations."""
     variants = {
         "cross_only": lambda event: True,
         "cross_plus_rsi": lambda event: event["rsi_pass"],
@@ -170,15 +216,10 @@ def summarize_events(candles: list[dict], events: list[dict]) -> dict:
                 if event["side"] == "SELL":
                     signed_return_pct *= -1
                 returns.append(signed_return_pct)
+            next_open_returns = _non_overlapping_next_open(candles, selected, horizon)
             horizons[str(horizon)] = {
-                "observations": len(returns),
-                "mean_forward_return_pct": (
-                    round(sum(returns) / len(returns), 5) if returns else None
-                ),
-                "positive_return_fraction": (
-                    round(sum(value > 0 for value in returns) / len(returns), 5)
-                    if returns else None
-                ),
+                "overlapping_close_to_close": _summarize_return(returns),
+                "non_overlapping_next_open_to_close": _summarize_return(next_open_returns),
             }
         summaries[name] = {
             "signals": len(selected),
@@ -203,6 +244,7 @@ def research_asset(asset: str, ticker: str) -> dict:
             if candles else None
         ),
         "sma200_available": len(candles) >= 200,
+        "data_quality": audit_candles(candles),
         "event_study": summarize_events(candles, events),
         "methodology": {
             "bar_interval": "1h",
