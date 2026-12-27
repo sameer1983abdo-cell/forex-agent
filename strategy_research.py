@@ -238,10 +238,14 @@ def simulate_risk_management(
         for index in range(entry_index, exit_index + 1):
             bar = candles[index]
             opn, high, low = bar["open"], bar["high"], bar["low"]
-            stop_hit_at_open = (opn <= stop if side == "BUY" else opn >= stop)
+            active_stop = be_stop if half_closed else stop
+            stop_hit_at_open = (
+                opn <= active_stop if side == "BUY" else opn >= active_stop
+            )
             target_hit_at_open = (opn >= target if side == "BUY" else opn <= target)
             if stop_hit_at_open:
-                exit_price, exit_reason = opn, "SL"
+                exit_price = opn
+                exit_reason = "BE_AFTER_HALF_TP" if half_closed else "SL"
                 exit_index = index
                 break
             if target_hit_at_open:
