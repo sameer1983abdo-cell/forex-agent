@@ -380,8 +380,110 @@ def summarize_events(candles: list[dict], events: list[dict], asset: str | None 
                 }
                 if asset in RISK_DISTANCES else None
             ),
+            "current_executor_behavior_48_bars": (
+                simulate_executor_behavior(candles, selected, RISK_DISTANCES[asset], 48)
+                if asset in RISK_DISTANCES else None
+            ),
+            "out_of_sample_current_executor_behavior_48_bars": (
+                {
+                    "holdout_start_index": split_index,
+                    "holdout_signal_count": len(out_of_sample),
+                    **simulate_executor_behavior(
+                        candles, out_of_sample, RISK_DISTANCES[asset], 48
+                    ),
+                }
+                if asset in RISK_DISTANCES else None
+            ),
         }
     return summaries
+
+
+
+def simulate_executor_behavior(
+    candles: list[dict], selected: list[dict], risk: dict, horizon: int = 48
+) -> dict:
+    """Simulate the current executor: full position remains open; SL moves after half TP distance."""
+    outcomes = []
+    last_exit_index = -1
+    sl_dist, tp_dist, buffer = risk["sl"], risk["tp"], risk["be_buffer"]
+    for event in selected:
+        entry_index = event["index"] + 1
+        if entry_index <= last_exit_index or entry_index >= len(candles):
+            continue
+        entry = candles[entry_index]["open"]
+        if entry <= 0:
+            continue
+        side = event["side"]
+        sign = 1.0 if side == "BUY" else -1.0
+        stop = entry - sign * sl_dist
+        target = entry + sign * tp_dist
+        protection_trigger = entry + sign * (tp_dist * 0.5)
+        protected_stop = entry + sign * buffer
+        protected = False
+        exit_price = None
+        exit_reason = None
+        exit_index = min(entry_index + horizon, len(candles) - 1)
+
+        for index in range(entry_index, exit_index + 1):
+            bar = candles[index]
+            opn, high, low = bar["open"], bar["high"], bar["low"]
+            active_stop = protected_stop if protected else stop
+            stop_hit_at_open = opn <= active_stop if side == "BUY" else opn >= active_stop
+            target_hit_at_open = opn >= target if side == "BUY" else opn <= target
+            if stop_hit_at_open:
+                exit_price, exit_reason, exit_index = opn, ("BE_AFTER_HALF_TP" if protected else "SL"), index
+                break
+            if target_hit_at_open:
+                exit_price, exit_reason, exit_index = opn, "TP", index
+                break
+
+            if not protected:
+                original_stop_hit = low <= stop if side == "BUY" else high >= stop
+                if original_stop_hit:
+                    exit_price, exit_reason, exit_index = stop, "SL", index
+                    break
+                trigger_hit = high >= protection_trigger if side == "BUY" else low <= protection_trigger
+                if trigger_hit:
+                    protected = True
+
+            if protected:
+                protected_stop_hit = low <= protected_stop if side == "BUY" else high >= protected_stop
+                if protected_stop_hit:
+                    exit_price, exit_reason, exit_index = protected_stop, "BE_AFTER_HALF_TP", index
+                    break
+
+            target_hit = high >= target if side == "BUY" else low <= target
+            if target_hit:
+                exit_price, exit_reason, exit_index = target, "TP", index
+                break
+
+        if exit_price is None:
+            exit_price = candles[exit_index]["close"]
+            exit_reason = "TIME_EXIT"
+        value = ((exit_price - entry) * sign / entry) * 100.0
+        outcomes.append({
+            "return_pct": value,
+            "exit_reason": exit_reason,
+            "protection_activated": protected,
+            "bars_held": exit_index - entry_index + 1,
+            "elapsed_hours": (candles[exit_index]["ts"] - candles[entry_index]["ts"]) / INTERVAL_SECONDS,
+        })
+        last_exit_index = exit_index
+
+    returns = [item["return_pct"] for item in outcomes]
+    reasons = {}
+    for item in outcomes:
+        reasons[item["exit_reason"]] = reasons.get(item["exit_reason"], 0) + 1
+    protected_count = sum(item["protection_activated"] for item in outcomes)
+    return {
+        **_summarize_return(returns),
+        "exit_reasons": reasons,
+        "protection_activated_count": protected_count,
+        "protection_activated_fraction": round(protected_count / len(outcomes), 5) if outcomes else None,
+        "mean_bars_held": round(sum(item["bars_held"] for item in outcomes) / len(outcomes), 3) if outcomes else None,
+        "mean_elapsed_hours": round(sum(item["elapsed_hours"] for item in outcomes) / len(outcomes), 3) if outcomes else None,
+        "assumptions": "Matches current executor structure: full position remains open; once price reaches half the configured TP distance, SL moves to entry plus/minus the configured buffer; full TP remains active. No partial volume is closed. If original SL and protection trigger are both touched in one candle, original SL is assumed first; after protection, protective stop is checked before TP. Gap-through exits fill at bar open. No spread, commission, slippage, financing, or broker execution constraints.",
+    }
 
 
 def research_asset(asset: str, ticker: str) -> dict:
