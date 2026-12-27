@@ -374,64 +374,38 @@ def analyze_direction_and_rsi(candles: list[dict], events: list[dict], asset: st
         }
 
         grid_results = []
+        risk = RISK_DISTANCES[asset]
         for threshold in threshold_grid[side]:
             if side == "BUY":
-                train_selected = [
-                    event for event in side_events
-                    if event["index"] < split_index
-                    and event["trend_pass"]
-                    and event.get("rsi21", -1) >= threshold
-                ]
+                train_selected = [event for event in side_events if event["index"] < split_index and event["trend_pass"] and event.get("rsi21", -1) >= threshold]
             else:
-                train_selected = [
-                    event for event in side_events
-                    if event["index"] < split_index
-                    and event["trend_pass"]
-                    and event.get("rsi21", 101) <= threshold
-                ]
-            metrics = _side_performance(candles, train_selected)
+                train_selected = [event for event in side_events if event["index"] < split_index and event["trend_pass"] and event.get("rsi21", 101) <= threshold]
             grid_results.append({
                 "threshold": threshold,
-                "training": metrics,
+                "training_forward_return": _side_performance(candles, train_selected),
+                "training_executor_simulation": simulate_executor_behavior(candles, train_selected, risk, horizon=48),
             })
 
-        eligible = [
-            item for item in grid_results
-            if item["training"]["observations"] >= 5
-            and item["training"]["mean_forward_return_pct"] is not None
-        ]
-        chosen = max(
-            eligible,
-            key=lambda item: item["training"]["mean_forward_return_pct"],
-        ) if eligible else None
+        eligible = [item for item in grid_results if item["training_executor_simulation"]["observations"] >= 5 and item["training_executor_simulation"]["mean_forward_return_pct"] is not None]
+        chosen = max(eligible, key=lambda item: item["training_executor_simulation"]["mean_forward_return_pct"]) if eligible else None
 
         if chosen is None:
             holdout_selected = []
         elif side == "BUY":
-            holdout_selected = [
-                event for event in side_events
-                if event["index"] >= split_index
-                and event["trend_pass"]
-                and event.get("rsi21", -1) >= chosen["threshold"]
-            ]
+            holdout_selected = [event for event in side_events if event["index"] >= split_index and event["trend_pass"] and event.get("rsi21", -1) >= chosen["threshold"]]
         else:
-            holdout_selected = [
-                event for event in side_events
-                if event["index"] >= split_index
-                and event["trend_pass"]
-                and event.get("rsi21", 101) <= chosen["threshold"]
-            ]
+            holdout_selected = [event for event in side_events if event["index"] >= split_index and event["trend_pass"] and event.get("rsi21", 101) <= chosen["threshold"]]
         threshold_research[side] = {
             "baseline_threshold": 48 if side == "BUY" else 52,
             "training_grid": grid_results,
             "minimum_training_observations": 5,
+            "selection_metric": "highest training mean return under current-executor OHLC simulation",
             "selected_on_training_only": chosen["threshold"] if chosen else None,
-            "selected_training_metrics": chosen["training"] if chosen else None,
-            "holdout_using_training_selected_threshold": (
-                _side_performance(candles, holdout_selected)
-                if chosen else None
-            ),
-            "note": "Threshold selection uses training data only; holdout is untouched until evaluation. This is exploratory, not a deployable optimization. No trading costs are modeled.",
+            "selected_training_executor_simulation": chosen["training_executor_simulation"] if chosen else None,
+            "holdout_using_training_selected_threshold": _side_performance(candles, holdout_selected) if chosen else None,
+            "holdout_current_executor_simulation": simulate_executor_behavior(candles, holdout_selected, risk, horizon=48) if chosen else None,
+            "costs_modeled": False,
+            "note": "Threshold selected on training data using current-executor OHLC simulation; holdout evaluated only after selection. Approximate intrabar ordering; no spread, commission, slippage, financing, or broker fills.",
         }
 
     return {
