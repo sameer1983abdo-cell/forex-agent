@@ -245,6 +245,10 @@ class IndicatorTests(unittest.TestCase):
         first = analyze_direction_and_rsi(candles, events, "EURUSD")
         chosen = first["rsi_threshold_research"]["BUY"]["selected_on_training_only"]
         self.assertEqual(chosen, 45)
+        threshold_result = first["rsi_threshold_research"]["BUY"]
+        self.assertIn("training_executor_simulation", threshold_result["training_grid"][0])
+        self.assertIn("holdout_current_executor_simulation", threshold_result)
+        self.assertFalse(threshold_result["costs_modeled"])
         self.assertEqual(first["current_filter_directional_performance_48_bars"]["BUY"]["holdout"]["observations"], 2)
 
         changed_holdout = [dict(candle) for candle in candles]
