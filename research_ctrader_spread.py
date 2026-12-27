@@ -21,6 +21,8 @@ from ctrader_open_api.messages.OpenApiMessages_pb2 import (
 from ctrader_open_api.tcpProtocol import TcpProtocol
 
 SAMPLE_SECONDS = 60
+MAX_QUOTE_AGE_SECONDS = 15
+MAX_FUTURE_SKEW_SECONDS = 10
 WANTED = ("EURUSD", "GBPUSD", "GBPJPY", "XAUUSD", "BTCUSD")
 SCALE = 100000.0
 required = ("CTRADER_CLIENT_ID", "CTRADER_CLIENT_SECRET", "CTRADER_ACCESS_TOKEN", "CTRADER_ACCOUNT_ID")
@@ -32,6 +34,9 @@ account_id = int(os.environ["CTRADER_ACCOUNT_ID"].strip())
 state = {
     "finished": False, "success": False, "account_is_demo": False,
     "symbols": {}, "names": {}, "samples": {name: [] for name in WANTED},
+    "stale_quote_count": {name: 0 for name in WANTED},
+    "missing_timestamp_count": {name: 0 for name in WANTED},
+    "latest_stale_quote": {name: None for name in WANTED},
     "subscription_requested": False,
 }
 port = next((int(getattr(EndPoints, name)) for name in
@@ -58,6 +63,8 @@ def finish(ok: bool, message: str) -> None:
         "mode": "READ_ONLY_DEMO_SPREAD_SAMPLING",
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "sample_window_seconds": SAMPLE_SECONDS,
+        "quote_freshness_max_age_seconds": MAX_QUOTE_AGE_SECONDS,
+        "future_timestamp_tolerance_seconds": MAX_FUTURE_SKEW_SECONDS,
         "account_environment": "DEMO",
         "trading_requests_sent": False,
         "symbols": {},
@@ -69,8 +76,12 @@ def finish(ok: bool, message: str) -> None:
         report["symbols"][name] = {
             "ctrader_symbol_name": state["names"].get(name),
             "symbol_id_available": name in state["symbols"],
-            "samples_with_bid_and_ask": len(rows),
-            "latest": rows[-1] if rows else None,
+            "samples_with_fresh_bid_and_ask": len(rows),
+            "stale_quote_events": state["stale_quote_count"][name],
+            "events_missing_server_timestamp": state["missing_timestamp_count"][name],
+            "latest_fresh": rows[-1] if rows else None,
+            "latest_stale_quote": state["latest_stale_quote"][name],
+            "data_status": "FRESH" if rows else ("STALE_ONLY" if state["stale_quote_count"][name] else "NO_FRESH_QUOTES"),
             "spread_price_min": round(min(spreads), 8) if spreads else None,
             "spread_price_median": round(statistics.median(spreads), 8) if spreads else None,
             "spread_price_max": round(max(spreads), 8) if spreads else None,
@@ -214,14 +225,28 @@ def on_message(_client, message):
         if bid <= 0 or ask <= 0 or ask < bid:
             return
         meta = state["metadata"].get(matched, {})
+        server_ms = int(getattr(event, "timestamp", 0)) or 0
+        if not server_ms:
+            state["missing_timestamp_count"][matched] += 1
+            return
+        server_ts = server_ms / 1000.0
+        age_seconds = time.time() - server_ts
+        quote_record = {
+            "received_at_utc": datetime.now(timezone.utc).isoformat(),
+            "server_timestamp_raw": server_ms,
+            "quote_age_seconds": round(age_seconds, 3),
+            "bid": round(bid, int(meta.get("digits", 5))),
+            "ask": round(ask, int(meta.get("digits", 5))),
+            "spread_price": round(ask - bid, 8),
+        }
+        if age_seconds > MAX_QUOTE_AGE_SECONDS or age_seconds < -MAX_FUTURE_SKEW_SECONDS:
+            state["stale_quote_count"][matched] += 1
+            state["latest_stale_quote"][matched] = quote_record
+            return
         spread = ask - bid
         pip_position = int(meta.get("pipPosition", 0))
         state["samples"][matched].append({
-            "received_at_utc": datetime.now(timezone.utc).isoformat(),
-            "server_timestamp_raw": int(getattr(event, "timestamp", 0)) or None,
-            "bid": round(bid, int(meta.get("digits", 5))),
-            "ask": round(ask, int(meta.get("digits", 5))),
-            "spread_price": round(spread, 8),
+            **quote_record,
             "spread_pips": round(spread * (10 ** pip_position), 5),
         })
 
