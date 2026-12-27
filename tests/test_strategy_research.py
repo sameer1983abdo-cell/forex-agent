@@ -1,6 +1,6 @@
 import unittest
 
-from strategy_research import build_events, rsi_series, sma_series, summarize_events
+from strategy_research import audit_candles, build_events, rsi_series, sma_series, summarize_events
 
 
 class IndicatorTests(unittest.TestCase):
@@ -34,6 +34,35 @@ class IndicatorTests(unittest.TestCase):
         self.assertEqual(
             result["cross_only"]["forward_returns"]["6"]["mean_forward_return_pct"],
             6.0,
+        )
+
+    def test_data_audit_flags_irregular_timestamps(self):
+        candles = [
+            {"ts": 0, "open": 1, "high": 1, "low": 1, "close": 1},
+            {"ts": 3600, "open": 1, "high": 1, "low": 1, "close": 1},
+            {"ts": 10817, "open": 1, "high": 1, "low": 1, "close": 1},
+        ]
+        audit = audit_candles(candles)
+        self.assertEqual(audit["off_hour_boundary_timestamps"], 1)
+        self.assertEqual(audit["intervals_exactly_one_hour"], 1)
+        self.assertEqual(audit["intervals_over_one_hour"], 1)
+
+    def test_non_overlapping_results_enter_at_next_open(self):
+        candles = [
+            {"ts": i * 3600, "open": 100.0 + i, "close": 100.0 + i,
+             "high": 101.0 + i, "low": 99.0 + i}
+            for i in range(30)
+        ]
+        events = [
+            {"index": 0, "side": "BUY", "price": 100.0,
+             "rsi_pass": True, "trend_pass": True},
+            {"index": 2, "side": "BUY", "price": 102.0,
+             "rsi_pass": True, "trend_pass": True},
+        ]
+        result = summarize_events(candles, events)
+        self.assertEqual(
+            result["cross_only"]["forward_returns"]["6"]["non_overlapping_next_open_to_close"]["observations"],
+            1,
         )
 
     def test_filter_variants_are_separated(self):
