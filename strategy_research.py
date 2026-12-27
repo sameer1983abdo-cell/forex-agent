@@ -643,6 +643,9 @@ def analyze_walk_forward(candles: list[dict], events: list[dict], asset: str) ->
     train_end = initial_train_end
     while train_end < total:
         test_end = min(train_end + test_size, total)
+        # Absorb a tiny remainder into the current block instead of creating a near-empty final fold.
+        if total - test_end < test_size:
+            test_end = total
         fold_number += 1
         fold = {
             "fold": fold_number,
@@ -656,7 +659,13 @@ def analyze_walk_forward(candles: list[dict], events: list[dict], asset: str) ->
         }
         for side in ("BUY", "SELL"):
             side_events = [event for event in events if event["side"] == side and extension_ok(event)]
-            training = [event for event in side_events if 200 <= event["index"] < train_end and event.get("trend_pass", False)]
+            # Every training outcome must finish inside the training window; otherwise its
+            # simulated exit would read prices from the unseen test period.
+            training = [
+                event for event in side_events
+                if 200 <= event["index"] <= train_end - 50
+                and event.get("trend_pass", False)
+            ]
             grid = []
             for threshold in grids[side]:
                 selected = [
@@ -677,7 +686,7 @@ def analyze_walk_forward(candles: list[dict], events: list[dict], asset: str) ->
             ) if eligible else None
             test_candidates = [
                 event for event in side_events
-                if train_end <= event["index"] < test_end and event.get("trend_pass", False)
+                if train_end <= event["index"] <= test_end - 50 and event.get("trend_pass", False)
             ]
             if chosen:
                 threshold = chosen["threshold"]
@@ -723,7 +732,7 @@ def analyze_walk_forward(candles: list[dict], events: list[dict], asset: str) ->
         }
     return {
         "method": "expanding training window; first 50% used for initial training; subsequent non-overlapping 10% test blocks",
-        "selection_metric": "highest training mean return under current-executor OHLC simulation; minimum 5 training observations",
+        "selection_metric": "highest training mean return under current-executor OHLC simulation; minimum 5 training observations; all simulated outcomes are constrained to finish within their respective training/test block",
         "test_blocks_are_chronological_and_unseen_during_selection": True,
         "extension_filter_applied": extension_limit is not None,
         "extension_threshold_pct": extension_limit,
