@@ -348,16 +348,15 @@ def analyze_direction_and_rsi(candles: list[dict], events: list[dict], asset: st
         "SELL": (52, 55, 50, 48, 45),
     }
 
-    def actual_filter(event: dict) -> bool:
+    def extension_passes(event: dict) -> bool:
         limit = EXTENSION_THRESHOLDS_PCT.get(asset)
-        extension_ok = (
-            limit is None
-            or (
-                event.get("move_from_base_pct", 0.0) <= limit
-                and not event.get("counter_stretch", False)
-            )
+        return limit is None or (
+            event.get("move_from_base_pct", 0.0) <= limit
+            and not event.get("counter_stretch", False)
         )
-        return event["rsi_pass"] and event["trend_pass"] and extension_ok
+
+    def actual_filter(event: dict) -> bool:
+        return event["rsi_pass"] and event["trend_pass"] and extension_passes(event)
 
     directional = {}
     threshold_research = {}
@@ -377,9 +376,9 @@ def analyze_direction_and_rsi(candles: list[dict], events: list[dict], asset: st
         risk = RISK_DISTANCES[asset]
         for threshold in threshold_grid[side]:
             if side == "BUY":
-                train_selected = [event for event in side_events if event["index"] < split_index and event["trend_pass"] and event.get("rsi21", -1) >= threshold]
+                train_selected = [event for event in side_events if event["index"] < split_index and event["trend_pass"] and event.get("rsi21", -1) >= threshold and extension_passes(event)]
             else:
-                train_selected = [event for event in side_events if event["index"] < split_index and event["trend_pass"] and event.get("rsi21", 101) <= threshold]
+                train_selected = [event for event in side_events if event["index"] < split_index and event["trend_pass"] and event.get("rsi21", 101) <= threshold and extension_passes(event)]
             grid_results.append({
                 "threshold": threshold,
                 "training_forward_return": _side_performance(candles, train_selected),
@@ -392,9 +391,9 @@ def analyze_direction_and_rsi(candles: list[dict], events: list[dict], asset: st
         if chosen is None:
             holdout_selected = []
         elif side == "BUY":
-            holdout_selected = [event for event in side_events if event["index"] >= split_index and event["trend_pass"] and event.get("rsi21", -1) >= chosen["threshold"]]
+            holdout_selected = [event for event in side_events if event["index"] >= split_index and event["trend_pass"] and event.get("rsi21", -1) >= chosen["threshold"] and extension_passes(event)]
         else:
-            holdout_selected = [event for event in side_events if event["index"] >= split_index and event["trend_pass"] and event.get("rsi21", 101) <= chosen["threshold"]]
+            holdout_selected = [event for event in side_events if event["index"] >= split_index and event["trend_pass"] and event.get("rsi21", 101) <= chosen["threshold"] and extension_passes(event)]
         threshold_research[side] = {
             "baseline_threshold": 48 if side == "BUY" else 52,
             "training_grid": grid_results,
