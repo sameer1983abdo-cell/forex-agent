@@ -1,5 +1,5 @@
 {
-  "updated_at_utc": "2027-01-01 06:45:42 UTC",
+  "updated_at_utc": "2027-01-01 07:00:57 UTC",
   "status": "WAIT",
   "signals": [],
   "all_assets": [
@@ -56,12 +56,12 @@
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 49326.4609375,
+      "price": 49313.359375,
       "sl_pips": 250,
       "tp_pips": 500,
       "half_tp_be": true,
       "be_buffer_pips": 25,
-      "candle_ts": 1798785936
+      "candle_ts": 1798786854
     }
   ]
 }
