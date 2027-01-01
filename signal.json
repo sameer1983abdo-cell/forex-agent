@@ -1,5 +1,5 @@
 {
-  "updated_at_utc": "2027-01-01 20:00:42 UTC",
+  "updated_at_utc": "2027-01-01 20:15:45 UTC",
   "status": "WAIT",
   "signals": [],
   "all_assets": [
@@ -37,7 +37,7 @@
       "tp_pips": 100,
       "half_tp_be": true,
       "be_buffer_pips": 6,
-      "candle_ts": 1798833615
+      "candle_ts": 1798834516
     },
     {
       "asset": "XAUUSD",
@@ -56,12 +56,12 @@
       "status": "WAIT",
       "action": "NONE",
       "reason": "no_crossover",
-      "price": 49049.51953125,
+      "price": 48996.53125,
       "sl_pips": 250,
       "tp_pips": 500,
       "half_tp_be": true,
       "be_buffer_pips": 25,
-      "candle_ts": 1798833640
+      "candle_ts": 1798834539
     }
   ]
 }
