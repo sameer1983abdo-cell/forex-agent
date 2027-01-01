@@ -1,5 +1,5 @@
 {
-  "updated_at_utc": "2027-01-01 23:00:43 UTC",
+  "updated_at_utc": "2027-01-01 23:15:32 UTC",
   "status": "WAIT",
   "signals": [],
   "all_assets": [
@@ -55,9 +55,13 @@
       "asset": "BTCUSD",
       "status": "WAIT",
       "action": "NONE",
-      "reason": "extended_move_2.72pct",
-      "price": 47472.3203125,
-      "candle_ts": 1798844437
+      "reason": "no_crossover",
+      "price": 47247.44921875,
+      "sl_pips": 250,
+      "tp_pips": 500,
+      "half_tp_be": true,
+      "be_buffer_pips": 25,
+      "candle_ts": 1798845326
     }
   ]
 }
