@@ -1,5 +1,5 @@
 {
-  "updated_at_utc": "2027-01-01 22:15:34 UTC",
+  "updated_at_utc": "2027-01-01 22:30:55 UTC",
   "status": "ACTIVE",
   "signals": [
     {
@@ -7,12 +7,12 @@
       "status": "ACTIVE",
       "action": "SELL",
       "reason": "ENSEMBLE_30_100_RSI21_SELL",
-      "price": 47686.3203125,
+      "price": 47731.37109375,
       "sl_pips": 250,
       "tp_pips": 500,
       "half_tp_be": true,
       "be_buffer_pips": 25,
-      "candle_ts": 1798841727
+      "candle_ts": 1798842651
     }
   ],
   "all_assets": [
@@ -26,7 +26,7 @@
       "tp_pips": 60,
       "half_tp_be": true,
       "be_buffer_pips": 3,
-      "candle_ts": 1798841683
+      "candle_ts": 1798842583
     },
     {
       "asset": "GBPUSD",
@@ -38,7 +38,7 @@
       "tp_pips": 70,
       "half_tp_be": true,
       "be_buffer_pips": 4,
-      "candle_ts": 1798841683
+      "candle_ts": 1798842583
     },
     {
       "asset": "GBPJPY",
@@ -50,7 +50,7 @@
       "tp_pips": 100,
       "half_tp_be": true,
       "be_buffer_pips": 6,
-      "candle_ts": 1798841713
+      "candle_ts": 1798842523
     },
     {
       "asset": "XAUUSD",
@@ -69,12 +69,12 @@
       "status": "ACTIVE",
       "action": "SELL",
       "reason": "ENSEMBLE_30_100_RSI21_SELL",
-      "price": 47686.3203125,
+      "price": 47731.37109375,
       "sl_pips": 250,
       "tp_pips": 500,
       "half_tp_be": true,
       "be_buffer_pips": 25,
-      "candle_ts": 1798841727
+      "candle_ts": 1798842651
     }
   ]
 }
