@@ -1,5 +1,5 @@
 {
-  "updated_at_utc": "2027-01-02 00:15:35 UTC",
+  "updated_at_utc": "2027-01-02 00:30:39 UTC",
   "status": "WAIT",
   "signals": [],
   "all_assets": [
@@ -55,9 +55,9 @@
       "asset": "BTCUSD",
       "status": "WAIT",
       "action": "NONE",
-      "reason": "extended_move_4.40pct",
-      "price": 46869.41015625,
-      "candle_ts": 1798848931
+      "reason": "extended_move_4.90pct",
+      "price": 46625.640625,
+      "candle_ts": 1798849834
     }
   ]
 }
